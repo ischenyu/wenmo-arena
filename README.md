@@ -385,7 +385,8 @@ wenmo-arena/
 ├── docs/                     # 架构、协议、语音、API、部署、数据库
 ├── Dockerfile
 ├── docker-compose.yml
-├── vercel.json               # 整站 Vercel 构建
+├── vercel.json               # 整站 Vercel 入口
+├── scripts/vercel-build.sh   # Vercel 构建脚本
 ├── .vercelignore
 ├── Makefile
 └── .env.example
@@ -464,7 +465,8 @@ server {
 
 仓库已包含：
 
-- 根目录 [`vercel.json`](vercel.json)：整站 Go 服务 + 内嵌前端的一键构建；
+- 根目录 [`vercel.json`](vercel.json)：短命令入口，调用构建脚本；
+- [`scripts/vercel-build.sh`](scripts/vercel-build.sh)：安装依赖、构建前端、复制 `go:embed`、编译 Go 函数；
 - [`web/vercel.json`](web/vercel.json)：仅前端静态部署时的 SPA fallback；
 - [`.vercelignore`](.vercelignore)；
 - [Vercel 部署文档](docs/VERCEL.md)。

@@ -4,12 +4,14 @@ Vercel 对长期 WebSocket 连接支持有限。本项目提供两种部署方�
 
 ## 方式一：整站 Go 服务部署到 Vercel（快速体验）
 
-根目录 [vercel.json](../vercel.json) 会在 Vercel 构建时：
+根目录 [vercel.json](../vercel.json) 的 `buildCommand` 只有一行短命令，实际构建由 [`scripts/vercel-build.sh`](../scripts/vercel-build.sh) 完成：
 
-1. 进入 `web/` 安装依赖并构建 Vue 前端；
+1. 进入 `web/` 执行 `npm ci` 并构建 Vue 前端；
 2. 将 `web/dist` 复制到 `internal/webui/dist`；
 3. 通过 `go:embed` 把前端嵌入 Go 服务；
 4. 编译 `cmd/server` 为 Vercel Go 函数。
+
+脚本支持 `VERCEL_OUTPUT_FILE`，默认输出 `server`。把长命令移入脚本后，`buildCommand` 不再触发 Vercel 的 256 字符限制。
 
 `vercel.json` 使用 `"framework": "go"`，配置与 `CampusGo` 的部署方式一致。
 
