@@ -1,0 +1,237 @@
+import { computed, ref, shallowRef } from 'vue'
+import { defineStore } from 'pinia'
+import { api } from '@/lib/api'
+import type { WSTicket } from '@/types'
+
+type Handler = (payload: any, meta: { ts: number; type: string }) => void
+type BinaryHandler = (data: ArrayBuffer) => void
+
+export const useSocketStore = defineStore('socket', () => {
+  const status = ref<'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'>('idle')
+  const latency = ref(0)
+  const serverNow = ref(Date.now())
+  const clockOffset = ref(0)
+  const lastError = ref('')
+
+  const socket = shallowRef<WebSocket | null>(null)
+  const handlers = new Map<string, Set<Handler>>()
+  const binaryHandlers = new Set<BinaryHandler>()
+  let heartbeat: number | undefined
+  let reconnectTimer: number | undefined
+  let reconnectAttempt = 0
+  let manualClose = false
+  let connectPromise: Promise<void> | null = null
+  let resolveConnect: (() => void) | null = null
+  let rejectConnect: ((reason?: unknown) => void) | null = null
+
+  const isOpen = computed(() => status.value === 'open')
+
+  function serverTime() {
+    return Date.now() + clockOffset.value
+  }
+
+  function on(type: string, handler: Handler) {
+    let set = handlers.get(type)
+    if (!set) {
+      set = new Set()
+      handlers.set(type, set)
+    }
+    set.add(handler)
+    return () => {
+      set?.delete(handler)
+    }
+  }
+
+  function emit(type: string, payload: any, ts: number) {
+    handlers.get(type)?.forEach((handler) => {
+      try {
+        handler(payload, { ts, type })
+      } catch (error) {
+        console.error(`ws handler ${type}`, error)
+      }
+    })
+    handlers.get('*')?.forEach((handler) => handler({ type, payload }, { ts, type }))
+  }
+
+  function onBinary(handler: BinaryHandler) {
+    binaryHandlers.add(handler)
+    return () => binaryHandlers.delete(handler)
+  }
+
+  function connect(): Promise<void> {
+    if (status.value === 'open') return Promise.resolve()
+    if (connectPromise) return connectPromise
+    manualClose = false
+    status.value = reconnectAttempt > 0 ? 'reconnecting' : 'connecting'
+    connectPromise = new Promise<void>((resolve, reject) => {
+      resolveConnect = resolve
+      rejectConnect = reject
+    })
+    void openSocket()
+    return connectPromise
+  }
+
+  async function openSocket() {
+    try {
+      const ticket: WSTicket = await api.wsTicket()
+      if (manualClose) return
+      const base = import.meta.env.VITE_WS_URL || defaultWSURL()
+      const sep = base.includes('?') ? '&' : '?'
+      const ws = new WebSocket(`${base}${sep}ticket=${encodeURIComponent(ticket.ticket)}`)
+      ws.binaryType = 'arraybuffer'
+      socket.value = ws
+
+      ws.onopen = () => {
+        status.value = 'open'
+        lastError.value = ''
+        reconnectAttempt = 0
+        resolveConnect?.()
+        resolveConnect = null
+        rejectConnect = null
+        connectPromise = null
+        startHeartbeat()
+        emit('open', { ticket }, Date.now())
+        send('sync')
+      }
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') {
+          const data = event.data instanceof ArrayBuffer ? event.data : null
+          if (data) binaryHandlers.forEach((handler) => handler(data))
+          return
+        }
+        try {
+          const envelope = JSON.parse(event.data) as {
+            type: string
+            payload?: any
+            ts?: number
+          }
+          if (envelope.type === 'pong') {
+            const now = Date.now()
+            const server = Number(envelope.payload?.serverTs || now)
+            latency.value = Math.max(0, now - Number(envelope.payload?.clientTs || now))
+            serverNow.value = server
+            clockOffset.value = server - now
+          } else if (envelope.type === 'connected') {
+            serverNow.value = Number(envelope.payload?.serverNow || nowMS())
+            clockOffset.value = serverNow.value - Date.now()
+          } else if (envelope.type === 'online_count') {
+            serverNow.value = nowMS()
+          }
+          emit(envelope.type, envelope.payload, envelope.ts || 0)
+        } catch (error) {
+          console.warn('ws parse error', error)
+        }
+      }
+
+      ws.onerror = () => {
+        lastError.value = '实时连接异常'
+      }
+
+      ws.onclose = (event) => {
+        stopHeartbeat()
+        socket.value = null
+        if (status.value !== 'closed') status.value = 'closed'
+        emit('close', { code: event.code, reason: event.reason }, Date.now())
+        if (connectPromise) {
+          const reject = rejectConnect
+          connectPromise = null
+          resolveConnect = null
+          rejectConnect = null
+          reject?.(new Error(event.reason || '连接已关闭'))
+        }
+        if (!manualClose) scheduleReconnect()
+      }
+    } catch (error) {
+      status.value = 'closed'
+      lastError.value = error instanceof Error ? error.message : '连接失败'
+      const reject = rejectConnect
+      connectPromise = null
+      resolveConnect = null
+      rejectConnect = null
+      reject?.(error)
+      if (!manualClose) scheduleReconnect()
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer) return
+    reconnectAttempt += 1
+    const delay = Math.min(10000, 800 * 2 ** Math.min(reconnectAttempt, 4))
+    status.value = 'reconnecting'
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = undefined
+      if (!manualClose) void connect()
+    }, delay)
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat()
+    heartbeat = window.setInterval(() => {
+      send('ping', { clientTs: Date.now() })
+    }, 20000)
+    send('ping', { clientTs: Date.now() })
+  }
+
+  function stopHeartbeat() {
+    if (heartbeat) {
+      clearInterval(heartbeat)
+      heartbeat = undefined
+    }
+  }
+
+  function send(type: string, payload: Record<string, unknown> | unknown = {}) {
+    if (socket.value?.readyState !== WebSocket.OPEN) return false
+    socket.value.send(JSON.stringify({ type, payload, ts: Date.now() }))
+    return true
+  }
+
+  function sendBinary(data: ArrayBuffer) {
+    if (socket.value?.readyState !== WebSocket.OPEN) return false
+    socket.value.send(data)
+    return true
+  }
+
+  function disconnect() {
+    manualClose = true
+    stopHeartbeat()
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = undefined
+    }
+    socket.value?.close(1000, 'bye')
+    socket.value = null
+    status.value = 'closed'
+    connectPromise = null
+    resolveConnect = null
+    rejectConnect = null
+  }
+
+  function resetReconnect() {
+    reconnectAttempt = 0
+  }
+
+  return {
+    status,
+    latency,
+    isOpen,
+    lastError,
+    connect,
+    disconnect,
+    send,
+    sendBinary,
+    on,
+    onBinary,
+    serverTime,
+    resetReconnect,
+  }
+})
+
+function defaultWSURL() {
+  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${location.host}/ws`
+}
+
+function nowMS() {
+  return Date.now()
+}

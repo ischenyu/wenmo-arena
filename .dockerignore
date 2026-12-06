@@ -1,0 +1,12 @@
+.git
+.gitignore
+node_modules
+web/node_modules
+web/dist
+internal/webui/dist
+bin
+docs/screenshots
+*.log
+.env
+.env.local
+web/.vite

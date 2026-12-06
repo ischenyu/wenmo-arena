@@ -1,0 +1,22 @@
+# 构建时由 vercel.json 重新生成
+/web/dist
+/web/node_modules
+/internal/webui/dist
+/bin
+/web/.vite
+/web/.vercel
+
+# 本地环境与日志，绝不能上传
+/.env
+/.env.local
+/.env.*.local
+*.log
+
+# 文档截图不参与函数构建
+/docs/screenshots
+/.git
+/.github
+
+# 保留 npm lockfile，避免 Vercel 误判包管理器
+/web/yarn.lock
+/web/pnpm-lock.yaml

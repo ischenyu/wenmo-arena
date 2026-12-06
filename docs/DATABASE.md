@@ -1,0 +1,282 @@
+# 数据库结构
+
+## 1. 数据库概览
+
+- 数据库：PostgreSQL 12+（本次在 PostgreSQL 18.7 验证）
+- 默认 schema：`public`
+- 驱动：`github.com/jackc/pgx/v5` + `pgxpool`
+- 迁移：`migrations/*.sql`，由服务启动时执行，记录在 `schema_migrations`
+
+现有题库数据：
+
+| 项目 | 数量 |
+| --- | --- |
+| `works` | 69 |
+| `questions` | 2714 |
+
+导入脚本生成的 `works` / `questions` 表结构保持兼容；应用只通过迁移追加列与业务表。
+
+## 2. ER 关系
+
+```text
+users 1 ───────< matches >─────── 1 users (host)
+  │                 │
+  │                 ├────< match_players >──── users
+  │                 │
+  │                 └────< match_answers >──── users (question_id 逻辑关联)
+  │
+  └────< works.created_by / questions.created_by
+
+works 1 ───────< questions
+```
+
+## 3. 原有题库表
+
+### 3.1 works
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| id | BIGSERIAL | PK | |
+| title | TEXT | NOT NULL | 篇目/课件标题 |
+| book | TEXT | 可空 | 分册 |
+| unit | TEXT | 可空 | 单元 |
+| description | TEXT | 可空 | 简介 |
+| source_file | TEXT | 可空 | 原始 HTML 路径 |
+| question_count | INTEGER | 默认 0 | 冗余题数 |
+| fingerprint | TEXT | UNIQUE | `sha1(title|book)` |
+| imported_at | TIMESTAMPTZ | 默认 now() | |
+
+### 3.2 questions
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| id | BIGSERIAL | PK | |
+| work_id | BIGINT | FK → works(id) ON DELETE CASCADE | |
+| seq | INTEGER | 可空 | 原顺序 |
+| qtype | TEXT | 可空 | 实词 / 虚词 / 情境默写等 |
+| question | TEXT | NOT NULL | 题干 |
+| option_a..d | TEXT | 可空 | 四个选项；导入数据保证非 NULL 字符串 |
+| answer_index | INTEGER | 可空 | 0..3 对应 A..D |
+| answer_text | TEXT | 可空 | 正确答案文本 |
+| explanation | TEXT | 可空 | 解析 |
+| raw_json | TEXT | 可空 | 原始对象 |
+| fingerprint | TEXT | UNIQUE | `sha1(work_id|question)` |
+| imported_at | TIMESTAMPTZ | 默认 now() | |
+
+### 3.3 原有索引
+
+- `idx_q_work(work_id)`
+- `idx_q_type(qtype)`
+- `idx_q_work_seq(work_id, seq)`
+- `works.fingerprint` / `questions.fingerprint` 唯一索引
+
+## 4. 应用新增
+
+### 4.1 users
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| id | BIGSERIAL | PK | |
+| username | TEXT | UNIQUE NOT NULL | 小写存储 |
+| password_hash | TEXT | NOT NULL | bcrypt |
+| nickname | TEXT | NOT NULL | 显示名 |
+| role | TEXT | 默认 player | `player` / `admin` |
+| status | TEXT | 默认 active | `active` / `disabled` |
+| avatar | TEXT | 默认 '' | 头像 URL |
+| total_score | BIGINT | 默认 0 | 累计积分 |
+| games_played | INTEGER | 默认 0 | 累计对局 |
+| wins | INTEGER | 默认 0 | 第一名次数 |
+| created_at | TIMESTAMPTZ | 默认 now() | |
+| last_login_at | TIMESTAMPTZ | 可空 | |
+
+### 4.2 works 追加列
+
+| 字段 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| difficulty | INTEGER | 2 | 1–3 |
+| status | TEXT | published | `published` / `draft` |
+| source | TEXT | imported | `imported` / `custom` |
+| created_by | BIGINT | 可空 | FK users，ON DELETE SET NULL |
+| updated_at | TIMESTAMPTZ | now() | |
+
+### 4.3 questions 追加列
+
+| 字段 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| difficulty | INTEGER | 2 | 1–3 |
+| status | TEXT | published | `published` / `draft` |
+| source | TEXT | imported | `imported` / `custom` |
+| created_by | BIGINT | 可空 | FK users |
+| answer_accept | TEXT | '' | 输入题可接受答案，换行或 \| 分隔 |
+| updated_at | TIMESTAMPTZ | now() | |
+
+### 4.4 matches
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | TEXT PK | UUID |
+| room_code | TEXT | 房间号 |
+| host_user_id | BIGINT FK users | 房主 |
+| question_count | INTEGER | 实际题数 |
+| seconds_per_question | INTEGER | 本局时限 |
+| config | JSONB | 房间配置快照 |
+| started_at | TIMESTAMPTZ | |
+| ended_at | TIMESTAMPTZ | |
+
+### 4.5 match_players
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| match_id | TEXT FK matches | |
+| user_id | BIGINT FK users | |
+| score | INTEGER | 本局得分 |
+| correct_count | INTEGER | 答对题数 |
+| rank | INTEGER | 名次 |
+
+主键：`(match_id, user_id)`。
+
+### 4.6 match_answers
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| match_id | TEXT FK | |
+| user_id | BIGINT FK | |
+| question_id | BIGINT | 题目 ID（逻辑关联，不设 FK，避免删题影响历史） |
+| answer | TEXT | 实际答案文本 |
+| is_correct | BOOLEAN | |
+| elapsed_ms | INTEGER | 作答耗时 |
+| points | INTEGER | 本题得分 |
+| answered_at | TIMESTAMPTZ | |
+
+主键：`(match_id, user_id, question_id)`。
+
+### 4.7 practice_sessions
+
+支撑无需 WebSocket 的单人练习，可在 Vercel Serverless 环境使用。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | UUID PK | 会话 ID |
+| user_id | BIGINT FK users | 所属玩家 |
+| question_ids | BIGINT[] | 抽题顺序 |
+| answers | JSONB | `{questionId: {index,text,correct,points}}` |
+| score / correct_count | INTEGER | 累计得分 / 答对数 |
+| started_at / updated_at / finished_at | TIMESTAMPTZ | |
+
+### 4.8 face_matches
+
+面对面 PK 的数据库会话。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | UUID PK | 比赛 ID |
+| host_user_id / guest_user_id | BIGINT FK users | 双方账号 |
+| guest_token | TEXT UNIQUE | 对手作答身份令牌 |
+| question_ids | BIGINT[] | 本局题目 |
+| assignments | JSONB | 每题属于哪位玩家 |
+| answers | JSONB | 逐题答案与判分 |
+| host_score / guest_score | INTEGER | 比分 |
+| host_correct / guest_correct | INTEGER | 答对数 |
+| current_index | INTEGER | 当前题序 |
+| status | TEXT | playing / finished |
+| started_at / updated_at / finished_at | TIMESTAMPTZ | |
+
+练习不会写入排行榜；面对面 PK 结束后复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
+
+### 4.9 新增索引
+
+```sql
+idx_w_book(book)
+idx_w_unit(unit)
+idx_w_status(status)
+idx_q_status(status)
+idx_q_difficulty(difficulty)
+idx_users_score(total_score DESC)
+idx_matches_started(started_at DESC)
+idx_match_players_user(user_id)
+```
+
+## 5. 指纹与幂等
+
+- 作品：`sha1(title + "|" + book)`
+- 题目：`sha1(work_id + "|" + question)`
+- 管理端新建时使用同样的算法，使导入脚本与管理端共享唯一性约束。
+- 管理端修改作品标题/册次或题干时会重算指纹；如与现有行冲突返回 409。
+- 导入脚本仍可幂等复用已有作品，不会因为新增列而失败。
+
+## 6. 答案判定
+
+- 选择题：比较 `answerIndex` 与洗牌后的 `CorrectIndex`。
+- 输入题：服务端标准化后比较：
+  - 去首尾空白
+  - 转小写
+  - 去空格、标点、符号
+  - 依次匹配 `answer_text` 与 `answer_accept` 的分割项
+
+## 7. 迁移
+
+```bash
+# 服务启动时自动执行（AUTO_MIGRATE=true）
+go run ./cmd/server
+```
+
+迁移执行器：
+
+1. 获取 advisory lock（key `721026051`）；
+2. 创建 `schema_migrations`；
+3. 按文件名排序执行未应用 SQL；
+4. 每个文件在事务中执行，失败回滚；
+5. 记录版本并释放锁。
+
+查看：
+
+```sql
+SELECT * FROM schema_migrations ORDER BY applied_at;
+```
+
+**不要**在应用代码中直接写 `CREATE TABLE IF NOT EXISTS`；新增结构请放入新的迁移文件。
+
+## 8. 常用查询
+
+```sql
+-- 作品与题量
+SELECT id, title, book, unit, question_count
+FROM works
+WHERE status='published'
+ORDER BY book, unit, title;
+
+-- 随机抽 8 题（指定作品）
+SELECT id, qtype, question, option_a, option_b, option_c, option_d,
+       answer_index, answer_text, explanation
+FROM questions
+WHERE work_id = $1 AND status='published'
+ORDER BY random()
+LIMIT 8;
+
+-- 按题型筛选（题型命名不统一时使用模糊匹配）
+SELECT id, question
+FROM questions
+WHERE qtype ILIKE '%默写%'
+LIMIT 50;
+
+-- 个人历史
+SELECT m.id, m.room_code, mp.score, mp.rank, m.ended_at
+FROM match_players mp
+JOIN matches m ON m.id = mp.match_id
+WHERE mp.user_id = $1
+ORDER BY m.ended_at DESC
+LIMIT 30;
+
+-- 数据质量
+SELECT id FROM questions
+WHERE answer_index IS NULL OR answer_index NOT BETWEEN 0 AND 3;
+```
+
+## 9. 备份
+
+```bash
+pg_dump -h 192.168.0.115 -p 5432 -U game -d game -Fc -f game-$(date +%F).dump
+pg_restore -h <host> -U game -d game --clean --if-exists game-2026-12-06.dump
+```
+
+应用新增表与题库同库，备份时会一并包含。

@@ -1,0 +1,360 @@
+export interface User {
+  id: number
+  username: string
+  nickname: string
+  role: 'player' | 'admin'
+  status?: string
+  avatar: string
+  totalScore: number
+  gamesPlayed: number
+  wins: number
+  createdAt?: string
+  lastLoginAt?: string
+}
+
+export interface Work {
+  id: number
+  title: string
+  book: string
+  unit: string
+  description: string
+  source: string
+  status: 'published' | 'draft'
+  difficulty: number
+  questionCount: number
+  importedAt: string
+  updatedAt?: string
+}
+
+export interface Question {
+  id: number
+  workId: number
+  workTitle?: string
+  book?: string
+  seq?: number
+  qtype: string
+  question: string
+  options: [string, string, string, string] | string[]
+  mode: 'choice' | 'input'
+  answerIndex?: number
+  answerText?: string
+  answerAccept?: string
+  explanation?: string
+  difficulty: number
+  status: 'published' | 'draft'
+  source?: string
+  importedAt?: string
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface BookSummary {
+  book: string
+  workCount: number
+  questionCount: number
+}
+
+export interface LeaderboardEntry {
+  rank: number
+  userId: number
+  nickname: string
+  username: string
+  avatar: string
+  totalScore: number
+  gamesPlayed: number
+  wins: number
+  winRate: number
+}
+
+export interface MatchHistory {
+  id: string
+  roomCode: string
+  score: number
+  rank: number
+  correctCount: number
+  questionCount: number
+  players: number
+  startedAt: string
+  endedAt: string
+}
+
+export interface RoomConfig {
+  maxPlayers: number
+  rounds: number
+  secondsPerQuestion: number
+  workIds: number[]
+  qtypes: string[]
+  difficulty: number[]
+}
+
+export interface PlayerView {
+  userId: number
+  username: string
+  nickname: string
+  avatar: string
+  ready: boolean
+  online: boolean
+  host: boolean
+  score: number
+  correctCount: number
+  rank?: number
+  streak: number
+  voiceEnabled: boolean
+  voiceMode: 'p2p' | 'relay'
+  voiceSlot: number
+}
+
+export interface AnswerView {
+  index?: number
+  text: string
+  submittedAt: number
+}
+
+export interface AnswerResult {
+  userId: number
+  nickname: string
+  avatar: string
+  index?: number
+  answerText: string
+  correct: boolean
+  points: number
+  elapsedMs: number
+  speedBonus: number
+  streakBonus: number
+}
+
+export interface RevealView {
+  correctIndex?: number
+  correctText: string
+  explanation: string
+  answers: AnswerResult[]
+  nextAt: number
+}
+
+export interface GameQuestion {
+  id: number
+  index: number
+  total: number
+  qtype: string
+  workTitle: string
+  question: string
+  options: string[]
+  mode: 'choice' | 'input'
+  difficulty: number
+  deadline: number
+  duration: number
+}
+
+export interface GameView {
+  matchId: string
+  phase: 'question' | 'reveal' | 'finished'
+  index: number
+  total: number
+  startedAt: number
+  deadline?: number
+  serverNow: number
+  question?: GameQuestion
+  reveal?: RevealView
+  myAnswer?: AnswerView
+  answeredIds: number[]
+  scores: PlayerView[]
+  secondsPerQuestion: number
+}
+
+export interface RoomView {
+  code: string
+  hostId: number
+  status: 'waiting' | 'playing'
+  config: RoomConfig
+  players: PlayerView[]
+  myId: number
+  createdAt: number
+  game?: GameView
+}
+
+export interface RoomSummary {
+  code: string
+  hostName: string
+  playerCount: number
+  maxPlayers: number
+  rounds: number
+  status: 'waiting' | 'playing'
+  createdAt: number
+}
+
+export interface ChatMessage {
+  userId: number
+  nickname: string
+  avatar: string
+  content: string
+  time: number
+  system?: boolean
+}
+
+export interface Standing {
+  rank: number
+  userId: number
+  nickname: string
+  avatar: string
+  score: number
+  correctCount: number
+  streak: number
+}
+
+export interface GameOverPayload {
+  matchId: string
+  standings: Standing[]
+  questionCount: number
+  startedAt: number
+  endedAt: number
+  winners: number[]
+}
+
+export interface VoiceParticipant {
+  userId: number
+  nickname: string
+  slot: number
+  mode: 'p2p' | 'relay'
+  muted: boolean
+}
+
+export interface VoiceRoster {
+  participants: VoiceParticipant[]
+  relay: boolean
+  serverNow: number
+}
+
+export interface AdminStats {
+  users: number
+  works: number
+  questions: number
+  matches: number
+  activeToday: number
+}
+
+export interface MetaStats {
+  works: number
+  questions: number
+  players: number
+  matches: number
+  online: number
+}
+
+export interface PublicConfig {
+  appName: string
+  tagline: string
+  minPlayers: number
+  maxPlayers: number
+  defaultRounds: number
+  defaultSeconds: number
+  stunUrls: string[]
+  serverTime: number
+  voiceRelayAvailable: boolean
+  realtimeEnabled: boolean
+  deployment: 'selfhosted' | 'vercel'
+  music: { lobby: string; game: string }
+}
+
+export interface ModeQuestion {
+  id: number
+  workId: number
+  workTitle: string
+  qtype: string
+  question: string
+  options: string[]
+  mode: 'choice' | 'input'
+  difficulty: number
+}
+
+export interface PracticeStart {
+  sessionId: string
+  questions: ModeQuestion[]
+  total: number
+  startedAt: string
+}
+
+export interface PracticeAnswerResult {
+  correct: boolean
+  correctIndex?: number
+  correctText: string
+  selectedText: string
+  points: number
+  score: number
+  correctCount: number
+  answered: number
+  total: number
+  finished: boolean
+  explanation: string
+}
+
+export interface ModePlayer {
+  userId: number
+  username: string
+  nickname: string
+  avatar: string
+  role: 'host' | 'guest'
+  score: number
+  correctCount: number
+  rank?: number
+  won?: boolean
+}
+
+export interface FaceState {
+  matchId: string
+  status: 'playing' | 'finished'
+  players: ModePlayer[]
+  index: number
+  total: number
+  hostScore: number
+  guestScore: number
+  currentUserId?: number
+  currentRole?: 'host' | 'guest'
+  question?: ModeQuestion
+  answered?: boolean
+  nextUserId?: number
+  lastAnswer?: {
+    correct: boolean
+    selectedText: string
+    points: number
+    correctIndex?: number
+    correctText: string
+    explanation: string
+  }
+  standings?: ModePlayer[]
+  finished?: boolean
+  guestToken?: string
+}
+
+export interface FaceAnswerResult {
+  correct: boolean
+  correctIndex?: number
+  correctText: string
+  selectedText: string
+  points: number
+  explanation: string
+  nextUserId: number
+  scores: { host: number; guest: number }
+}
+
+export interface WSTicket {
+  ticket: string
+  expiresAt: string
+  wsPath: string
+  now: number
+}
+
+export interface AuthResponse {
+  token: string
+  expiresAt: string
+  user: User
+}
+
+export interface ICEConfig {
+  iceServers: RTCIceServer[]
+  relayFallback: boolean
+}

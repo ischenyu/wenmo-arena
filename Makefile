@@ -1,0 +1,67 @@
+SHELL := /bin/bash
+VERSION ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo 1.2.0)
+BINARY := bin/wenmo-arena
+
+.PHONY: help setup dev-server dev-web build build-web build-server test lint fmt vet check docker-build docker-up docker-down clean
+
+help:
+	@echo "文墨争锋 · 常用命令"
+	@echo "  make setup        安装前端依赖，并在缺少 .env 时从示例复制"
+	@echo "  make dev-server   启动 Go 服务（:8088，自动迁移）"
+	@echo "  make dev-web      启动 Vite 开发服务器（:5173，代理到 :8088）"
+	@echo "  make build        构建前端并嵌入 Go 二进制（bin/wenmo-arena）"
+	@echo "  make test         Go 单元测试 + 前端类型检查"
+	@echo "  make check        类型检查、lint、Go vet 与测试"
+	@echo "  make docker-up    构建并启动 Docker Compose"
+	@echo "  make clean        清理构建产物"
+
+setup:
+	@test -f .env || (cp .env.example .env && echo "已生成 .env，请填写数据库与 JWT 配置")
+	cd web && npm install
+
+dev-server:
+	go run ./cmd/server
+
+dev-web:
+	cd web && npm run dev
+
+build-web:
+	cd web && npm ci && npm run build
+	rm -rf internal/webui/dist
+	mkdir -p internal/webui/dist
+	cp -r web/dist/. internal/webui/dist/
+
+build-server:
+	mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o $(BINARY) ./cmd/server
+
+build: build-web build-server
+	@echo "构建完成：$(BINARY)（前端已嵌入二进制）"
+
+test:
+	go test ./...
+	cd web && npm run type-check
+
+lint:
+	cd web && npm run lint
+
+fmt:
+	gofmt -w cmd internal migrations
+	cd web && npm run format
+
+vet:
+	go vet ./...
+
+check: vet test lint
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+clean:
+	rm -rf bin web/dist

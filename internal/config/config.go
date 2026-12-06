@@ -1,0 +1,204 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/joho/godotenv"
+)
+
+// Config 是服务端的完整运行配置。所有配置项都可由环境变量覆盖，
+// 开发环境可直接放在项目根目录的 .env 中。
+type Config struct {
+	Env              string
+	Addr             string
+	DatabaseURL      string
+	DBMaxConns       int32
+	AutoMigrate      bool
+	SeedAdmin        bool
+	AdminUsername    string
+	AdminPassword    string
+	AdminNickname    string
+	JWTSecret        string
+	TokenTTL         time.Duration
+	WSTicketTTL      time.Duration
+	AllowedOrigins   []string
+	TrustedProxies   []string
+	WebDist          string
+	GameMinPlayers   int
+	GameMaxPlayers   int
+	DefaultRounds    int
+	DefaultSeconds   int
+	STUNURLs         []string
+	TURNURL          string
+	TURNUsername     string
+	TURNCredential   string
+	ServerTimeZone   string
+	MaxUploadBytes   int64
+	VoiceFrameMaxLen int
+	RealtimeEnabled  bool
+	Vercel           bool
+}
+
+// Load 读取 .env（存在时）并构造配置。缺少关键配置时返回可读错误。
+func Load() (*Config, error) {
+	_ = godotenv.Load()
+	_ = godotenv.Load(".env.local")
+
+	isVercel := os.Getenv("VERCEL") != "" || os.Getenv("VERCEL_ENV") != "" || os.Getenv("VERCEL_URL") != ""
+	cfg := &Config{
+		Env:              env("APP_ENV", "development"),
+		Addr:             env("SERVER_ADDR", ":8080"),
+		DatabaseURL:      os.Getenv("DATABASE_URL"),
+		DBMaxConns:       int32(envInt("DB_MAX_CONNS", 20)),
+		AutoMigrate:      envBool("AUTO_MIGRATE", true),
+		SeedAdmin:        envBool("SEED_ADMIN", true),
+		AdminUsername:    env("ADMIN_USERNAME", "admin"),
+		AdminPassword:    env("ADMIN_PASSWORD", "Wenmo@2026"),
+		AdminNickname:    env("ADMIN_NICKNAME", "管理员"),
+		JWTSecret:        env("JWT_SECRET", ""),
+		TokenTTL:         envDuration("TOKEN_TTL", 7*24*time.Hour),
+		WSTicketTTL:      envDuration("WS_TICKET_TTL", 90*time.Second),
+		AllowedOrigins:   envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
+		TrustedProxies:   envList("TRUSTED_PROXIES", nil),
+		WebDist:          env("WEB_DIST", ""),
+		GameMinPlayers:   envInt("GAME_MIN_PLAYERS", 2),
+		GameMaxPlayers:   envInt("GAME_MAX_PLAYERS", 6),
+		DefaultRounds:    envInt("GAME_DEFAULT_ROUNDS", 8),
+		DefaultSeconds:   envInt("GAME_DEFAULT_SECONDS", 20),
+		STUNURLs:         envList("STUN_URLS", []string{"stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"}),
+		TURNURL:          os.Getenv("TURN_URL"),
+		TURNUsername:     os.Getenv("TURN_USERNAME"),
+		TURNCredential:   os.Getenv("TURN_CREDENTIAL"),
+		ServerTimeZone:   env("TZ", "Asia/Shanghai"),
+		MaxUploadBytes:   envInt64("MAX_UPLOAD_BYTES", 32<<20),
+		VoiceFrameMaxLen: envInt("VOICE_FRAME_MAX_BYTES", 4096),
+		RealtimeEnabled:  envBool("REALTIME_ENABLED", !isVercel),
+		Vercel:           isVercel,
+	}
+
+	if isVercel {
+		if os.Getenv("APP_ENV") == "" {
+			cfg.Env = "production"
+		}
+		if os.Getenv("SERVER_ADDR") == "" {
+			cfg.Addr = ":" + env("PORT", "3000")
+		}
+		if cfg.DBMaxConns > 5 {
+			cfg.DBMaxConns = 5
+		}
+	}
+	if cfg.DatabaseURL == "" {
+		for _, key := range []string{"POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING", "DB_DSN"} {
+			if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+				cfg.DatabaseURL = v
+				break
+			}
+		}
+	}
+	if cfg.DatabaseURL == "" {
+		return nil, fmt.Errorf("DATABASE_URL 未配置")
+	}
+	if cfg.JWTSecret == "" {
+		if cfg.Env == "production" {
+			return nil, fmt.Errorf("生产环境必须配置 JWT_SECRET（至少 32 个字符）")
+		}
+		cfg.JWTSecret = "wenmo-arena-development-secret-change-me"
+	}
+	if len(cfg.JWTSecret) < 32 && cfg.Env == "production" {
+		return nil, fmt.Errorf("JWT_SECRET 至少需要 32 个字符")
+	}
+	if cfg.AdminPassword == "" && cfg.SeedAdmin {
+		return nil, fmt.Errorf("ADMIN_PASSWORD 不能为空")
+	}
+	if cfg.GameMinPlayers < 2 {
+		cfg.GameMinPlayers = 2
+	}
+	if cfg.GameMaxPlayers < cfg.GameMinPlayers {
+		cfg.GameMaxPlayers = cfg.GameMinPlayers
+	}
+	if cfg.GameMaxPlayers > 8 {
+		cfg.GameMaxPlayers = 8
+	}
+	if cfg.DefaultRounds < 1 {
+		cfg.DefaultRounds = 8
+	}
+	if cfg.DefaultSeconds < 5 {
+		cfg.DefaultSeconds = 20
+	}
+	cfg.AllowedOrigins = compact(cfg.AllowedOrigins)
+	cfg.STUNURLs = compact(cfg.STUNURLs)
+	return cfg, nil
+}
+
+func env(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+func envInt64(key string, fallback int64) int64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+func envBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return fallback
+	}
+	return d
+}
+
+func envList(key string, fallback []string) []string {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	return strings.Split(v, ",")
+}
+
+func compact(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}

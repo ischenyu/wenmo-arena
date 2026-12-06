@@ -1,0 +1,18 @@
+[Unit]
+Description=Wenmo Arena (Chinese language quiz)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wenmo
+Group=wenmo
+WorkingDirectory=/opt/wenmo-arena
+EnvironmentFile=/opt/wenmo-arena/.env
+ExecStart=/opt/wenmo-arena/wenmo-arena
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

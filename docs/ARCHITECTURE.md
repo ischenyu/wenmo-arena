@@ -1,0 +1,252 @@
+# 架构设计
+
+## 1. 总览
+
+语文大比拼采用单进程、双协议、分层架构：
+
+- **HTTP/REST**：登录注册、题库、排行榜、历史、管理后台。
+- **WebSocket**：大厅房间列表、房间生命周期、对局状态机、聊天、语音信令、PCM 中转。
+- **PostgreSQL**：用户、题库、对局结果与逐题作答。
+- **浏览器 WebRTC**：语音优先 P2P Mesh；失败后回落到 WebSocket 中转。
+
+```text
+web/src/views ──> stores(room/voice/auth) ──> lib/api + lib/socket
+                                                   │
+                                      ┌────────────┴────────────┐
+                                      ▼                         ▼
+                                Gin HTTP API               WebSocket Hub
+                                      │                         │
+                                      └──────────┬──────────────┘
+                                                 ▼
+                                            store.Store
+                                                 │
+                                            pgxpool
+                                                 │
+                                            PostgreSQL
+```
+
+## 2. 后端模块
+
+| 包 | 职责 |
+| --- | --- |
+| `internal/config` | 读取 `.env` / 环境变量，校验关键配置 |
+| `internal/auth` | bcrypt、JWT 访问令牌、短时 WS 票据、字段校验 |
+| `internal/store` | pgxpool、迁移执行器、用户/题库/对局数据访问 |
+| `internal/httpapi` | Gin 路由、CORS、安全头、请求日志、限流、REST/Admin 处理器 |
+| `internal/realtime` | Hub、Client、Room、游戏状态机、语音信令与中转 |
+| `internal/models` | 领域 DTO 与分页结构 |
+| `migrations` | `embed.FS` 内嵌 SQL 迁移 |
+| `internal/webui` | `go:embed` 内嵌前端构建产物（HTML/JS/CSS/音频/AudioWorklet） |
+
+### 2.1 启动顺序
+
+1. `config.Load()`：加载 `.env`，校验 `DATABASE_URL`、JWT 密钥。
+2. `store.New()`：创建 pgxpool 并 Ping。
+3. `store.Migrate()`：获取 advisory lock，按文件名执行未应用迁移。
+4. `SeedAdmin()`：管理员不存在时创建，不覆盖已有密码。
+5. 构建 `auth.Service`、`realtime.Hub`、`httpapi.API`。
+6. 启动 HTTP 服务与 Hub 后台清理协程。
+7. 收到 SIGINT/SIGTERM 后先关闭 WebSocket 客户端，再 HTTP 优雅关闭。
+
+迁移执行器使用 PostgreSQL 会话级 `pg_advisory_lock`，可支持多实例同时启动而不会重复执行迁移。迁移文件在事务中通过 `PgConn().Exec(...).ReadAll()` 以简单协议执行，支持一个文件内多条 SQL。
+
+## 3. WebSocket 生命周期
+
+### 3.1 鉴权
+
+1. 前端携带 Bearer Token 调用 `POST /api/auth/ws-ticket`。
+2. 服务端签发 `purpose=ws`、90 秒有效的 JWT 票据。
+3. 前端连接 `wss://host/ws?ticket=...`。
+4. 服务端验证票据、用户状态，再升级连接。
+5. 票据只用于建立连接，连接建立后不再参与鉴权。
+
+不使用长期 JWT 作为 WS URL 参数，避免令牌进入代理日志；HTTP 请求日志对查询串统一省略。
+
+### 3.2 连接对象
+
+每个登录用户最多保留一个活跃连接：
+
+```text
+Client
+├── User
+├── conn *websocket.Conn
+├── send chan outbound        (256)
+├── roomCode (RWMutex)
+└── 限流窗口 (消息 / 聊天 / 语音)
+```
+
+- `ReadPump`：文本 JSON 分发；二进制帧进入语音中转；更新 pong deadline。
+- `WritePump`：单写协程，保证 Gorilla WebSocket 的“单写者”约束；25 秒 Ping。
+- 同一账号新连接会关闭旧连接；旧连接的断开回调通过指针比较避免误删新连接映射。
+- 客户端发送缓冲区满时：文本消息断开连接，语音帧直接丢弃。
+
+### 3.3 重连
+
+- 断开时保留 `userRoom` 映射与房间内玩家对象，标记 `online=false`。
+- 同一账号重连后，`register` 查找 `userRoom`，调用 `room.attach`：
+  - 恢复连接指针与在线状态；
+  - 下发完整 `room_state`（含当前题、剩余时间、我的答案、分数）；
+  - 广播语音名单。
+- 等待中的房间若全员离线超过 10 分钟，后台清理协程删除。
+
+## 4. 房间与对局
+
+### 4.1 房间状态
+
+```text
+waiting ──start──> playing ──game over──> waiting
+   │
+   └──leave / empty / all offline──> destroyed
+```
+
+房间数据：
+
+```text
+Room
+├── code, hostID, status
+├── cfg {maxPlayers, rounds, secondsPerQuestion, workIds, qtypes, difficulty}
+├── players []*Player
+└── game *gameState
+```
+
+`Room.mu` 保护全部可变状态。广播时先在锁内构建针对每位玩家的视图，再释放锁并发送，避免网络 IO 持锁。
+
+### 4.2 对局状态机
+
+```text
+question ──(全员作答 | 计时结束)──> reveal ──(5s)──> question / finished
+```
+
+- 每题 `beginQuestionLocked` 递增 `Generation`，并注册 `time.AfterFunc`。
+- 任何超时回调、提前揭晓回调、下一题回调都会校验 `Generation`，防止旧定时器污染新题目。
+- 全员提交后延迟 650ms 揭晓，留出反馈时间。
+- 掉线玩家不会暂停计时；其未作答题在揭晓时记 0 分。
+- 最后一道题揭晓后进入结算，异步持久化，不阻塞广播。
+
+### 4.3 选项洗牌与答案安全
+
+- 公共题库 API 不返回 `answer_index` / `answer_text` / `explanation`。
+- 对局开始时，每道选择题生成 `[4]string` 显示选项和 `CorrectIndex`，洗牌只存在于本局内存。
+- `GameView` 在 `question` 阶段仅包含题目、选项、截止时间；`RevealView` 才包含正确答案与解析。
+- 输入题在服务端执行标准化比对：大小写、空格、中英文标点被忽略；`answer_accept` 支持多答案。
+
+### 4.4 计分
+
+```text
+points = 100 + speed + difficulty*10 + streak
+speed  = round(45 * (duration - elapsed) / duration)
+streak = min(previousStreak, 4) * 10
+```
+
+- 仅正确时累加，错误归零。
+- 排序：分数 → 正确数 → 累计作答耗时 → 入房时间。
+- 结算后写 `matches` / `match_players` / `match_answers`，并更新用户累计积分、局数、胜局。
+
+## 5. 单人练习与面对面 PK
+
+这两种模式不依赖 WebSocket，使用普通 HTTP + PostgreSQL 会话，因而可以在 Vercel Serverless 环境运行。
+
+### 5.1 单人练习
+
+- `POST /api/practice` 随机抽题并写入 `practice_sessions`。
+- 前端一次拿到不含答案的题目列表。
+- 每次提交由服务端判分，答案状态写入 JSONB，完成一题再展示解析。
+- 不计入排行榜，适合碎片化练习。
+
+### 5.2 面对面 PK
+
+- 房主在创建时提交对手账号和密码，服务端用 bcrypt 校验一次，不保存密码。
+- 创建 `face_matches`，生成一次性 `guestToken`，题目交替分配给双方。
+- 同一台设备上，当前玩家作答；对手作答必须携带 `guestToken`。
+- 服务端验证当前题、当前玩家和重复提交，推进下一题。
+- 最后一题后写入全局 `matches` / `match_players` / `match_answers`。
+
+### 5.3 Vercel 降级
+
+`VERCEL` 环境自动将 `realtimeEnabled` 设为 `false`。前端检测 `/api/config` 后：
+
+- 保留沙箱模式、面对面 PK、题库、排行榜、后台；
+- 禁用在线房间、语音入口；
+- 若需要在线房间，使用「Vercel 静态前端 + 独立 Go 服务」架构。
+
+参见 [VERCEL.md](VERCEL.md)。
+
+## 6. 语音架构
+
+### 5.1 P2P Mesh
+
+```text
+A ──────── offer/answer/ice (WebSocket 信令) ──────── B
+A ─────────────── RTP/Opus (WebRTC DTLS-SRTP) ──────> B
+```
+
+- 发起规则：`myUserId < peerUserId` 的一方创建 offer，避免 glare。
+- 每位玩家与房间内其他语音玩家建立独立的 `RTCPeerConnection`。
+- 服务端只转发 `voice_signal`，不接触 P2P 的音频；SDP 长度限制 16 KB。
+- 连接状态 `connected` 后显示“P2P 直连 n/n”。
+
+### 5.2 PCM 服务器中转
+
+- 客户端使用 16 kHz 单声道 `AudioContext` + AudioWorklet，每 20ms 产生 320 个 Int16 样本。
+- Go 服务端只校验帧头、改写 sender slot、向同房间开启语音的玩家广播。
+- 接收端按 16 kHz AudioBuffer 调度播放，带 60ms 抖动缓冲。
+- 帧头 10 字节，保证 PCM 起始偏移为偶数，可直接构造 `Int16Array`。
+
+完整细节见 [VOICE.md](VOICE.md)。
+
+## 7. 前端架构
+
+### 6.1 状态
+
+| Store | 职责 |
+| --- | --- |
+| `auth` | Token、用户、登录注册、初始化与缓存 |
+| `room` | 房间快照、聊天、房间列表、揭晓、结算、WebSocket 事件绑定 |
+| `voice` | 麦克风、WebRTC Peer、AudioWorklet、中转播放、音量 |
+| `ui` | Toast |
+
+`lib/socket.ts` 负责单例 WebSocket、票据获取、指数退避重连、心跳、延迟与时钟偏移；`lib/api.ts` 是 typed fetch 封装。
+
+### 6.2 时钟
+
+服务端所有截止时间以 Unix 毫秒下发。前端根据 `connected` / `pong` 计算 `serverTime = Date.now() + clockOffset`，倒计时不受本地系统时间偏差影响。
+
+### 6.3 页面
+
+- `/login`：登录/注册
+- `/`：大厅、快速匹配、创建房间、房间列表、排行榜、题库推荐
+- `/room/:code`：等待、答题、揭晓、语音、聊天、结算
+- `/library`：题库浏览与题目预览（不含答案）
+- `/leaderboard`：排行榜
+- `/profile`：个人资料、战绩、成就、偏好
+- `/admin`：概览、作品、题目、用户
+
+## 8. 并发与锁顺序
+
+- `Hub.mu`：clients、rooms、userRoom 映射。
+- `Room.mu`：房间与对局状态。
+- 房间代码不反向调用 Hub 的加锁方法：通常先由 Hub 定位房间、释放 Hub 锁，再调用房间方法。
+- 广播路径会获取 `Room.mu` 构建快照，然后释放锁再进入客户端发送缓冲，网络写入由每个连接的 WritePump 串行执行。
+- 定时器回调永远重新获取锁并校验状态代际。
+
+## 9. 错误处理与降级
+
+| 场景 | 行为 |
+| --- | --- |
+| 数据库不可用 | 启动失败；健康检查 503 |
+| Redis 不可用 | 不依赖 Redis，无影响 |
+| WebSocket 断开 | 前端指数退避重连并 `sync`；服务端保留房间与玩家状态 |
+| P2P 失败 | 9 秒后自动切换 PCM 中转 |
+| 中转不可用 | 语音停止并提示，不影响答题 |
+| 题目不足 | 开始返回明确错误，不扣任何状态 |
+| 房间全员离线 | 10 分钟后清理 |
+| 管理端删作品 | 级联删除题目，二次确认 |
+
+## 10. 可扩展点
+
+- 将 Redis 接入房间登记、横向多实例路由与分布式锁；
+- 以 Opus + SFU（如 LiveKit / ion-sfu）替换 PCM 中转；
+- 增加 OAuth / 邮箱验证 / 密码重置；
+- 增加赛季、ELO、题目正确率统计与错题本；
+- 以对象存储承载头像与题目图片，替换 URL 字段；
+- 把进程内限流迁移到 Redis。

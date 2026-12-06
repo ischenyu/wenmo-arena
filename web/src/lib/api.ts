@@ -1,0 +1,193 @@
+import type {
+  AdminStats,
+  AuthResponse,
+  FaceAnswerResult,
+  FaceState,
+  PracticeAnswerResult,
+  PracticeStart,
+  BookSummary,
+  ICEConfig,
+  LeaderboardEntry,
+  MatchHistory,
+  MetaStats,
+  Page,
+  PublicConfig,
+  Question,
+  RoomView,
+  User,
+  Work,
+  WSTicket,
+} from '@/types'
+
+const API_BASE = import.meta.env.VITE_API_BASE || '/api'
+const TOKEN_KEY = 'wenmo.token'
+
+let token = localStorage.getItem(TOKEN_KEY) || ''
+
+export class APIError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+    this.name = 'APIError'
+  }
+}
+
+export function setAPIToken(value: string | null) {
+  token = value || ''
+  if (token) localStorage.setItem(TOKEN_KEY, token)
+  else localStorage.removeItem(TOKEN_KEY)
+}
+
+export function getAPIToken() {
+  return token
+}
+
+interface RequestOptions {
+  method?: string
+  body?: unknown
+  signal?: AbortSignal
+  quietAuth?: boolean
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    })
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') throw error
+    throw new APIError('网络连接失败，请检查服务是否在线', 0)
+  }
+
+  if (response.status === 401 && !options.quietAuth) {
+    window.dispatchEvent(new CustomEvent('wenmo:auth-expired'))
+  }
+  if (!response.ok) {
+    let message = `请求失败 (${response.status})`
+    try {
+      const data = await response.json()
+      if (typeof data?.error === 'string') message = data.error
+      else if (typeof data?.message === 'string') message = data.message
+    } catch {
+      /* ignore */
+    }
+    throw new APIError(message, response.status)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+function query(params: Record<string, string | number | boolean | undefined | null>) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+  }
+  const raw = search.toString()
+  return raw ? `?${raw}` : ''
+}
+
+export const api = {
+  health: () => request<{ status: string; online: number }>('/health'),
+  meta: () => request<MetaStats>('/meta'),
+  publicConfig: () => request<PublicConfig>('/config'),
+  books: () => request<{ items: BookSummary[] }>('/books'),
+  questionTypes: () => request<{ items: string[] }>('/question-types'),
+  works: (params: {
+    page?: number
+    pageSize?: number
+    search?: string
+    book?: string
+    unit?: string
+  }) => request<Page<Work>>(`/works${query(params)}`),
+  work: (id: number) => request<Work>(`/works/${id}`),
+  publicQuestions: (id: number, page = 1, pageSize = 20) =>
+    request<{ work: Work; items: Question[]; total: number; page: number; pageSize: number }>(
+      `/works/${id}/questions${query({ page, pageSize })}`,
+    ),
+  leaderboard: (limit = 20) =>
+    request<{ items: LeaderboardEntry[] }>(`/leaderboard${query({ limit })}`),
+
+  register: (payload: { username: string; password: string; nickname: string }) =>
+    request<AuthResponse>('/auth/register', { method: 'POST', body: payload, quietAuth: true }),
+  login: (payload: { username: string; password: string }) =>
+    request<AuthResponse>('/auth/login', { method: 'POST', body: payload, quietAuth: true }),
+  me: () => request<{ user: User }>('/auth/me'),
+  logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+  wsTicket: () => request<WSTicket>('/auth/ws-ticket', { method: 'POST' }),
+  voiceICE: () => request<ICEConfig>('/auth/voice-ice'),
+  updateProfile: (payload: { nickname: string; avatar: string }) =>
+    request<{ user: User }>('/auth/profile', { method: 'PATCH', body: payload }),
+  history: () => request<{ items: MatchHistory[] }>('/auth/history'),
+
+  startPractice: (payload: {
+    rounds: number
+    workIds?: number[]
+    qtypes?: string[]
+    difficulty?: number[]
+  }) => request<PracticeStart>('/practice', { method: 'POST', body: payload }),
+  answerPractice: (
+    sessionId: string,
+    payload: { questionId: number; index: number | null; text: string },
+  ) =>
+    request<PracticeAnswerResult>(`/practice/${sessionId}/answer`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  startFaceToFace: (payload: {
+    opponentUsername: string
+    opponentPassword: string
+    rounds: number
+    workIds?: number[]
+    qtypes?: string[]
+    difficulty?: number[]
+  }) => request<FaceState>('/face-to-face', { method: 'POST', body: payload }),
+  getFaceToFace: (id: string) => request<FaceState>(`/face-to-face/${id}`),
+  answerFaceToFace: (
+    id: string,
+    payload: { guestToken?: string; questionId: number; index: number | null; text: string },
+  ) => request<FaceAnswerResult>(`/face-to-face/${id}/answer`, { method: 'POST', body: payload }),
+  nextFaceToFace: (id: string) =>
+    request<FaceState>(`/face-to-face/${id}/next`, { method: 'POST', body: {} }),
+
+  adminStats: () => request<AdminStats>('/admin/stats'),
+  adminWorks: (params: { page?: number; pageSize?: number; search?: string; status?: string }) =>
+    request<Page<Work>>(`/admin/works${query(params)}`),
+  adminCreateWork: (payload: Partial<Work>) =>
+    request<Work>('/admin/works', { method: 'POST', body: payload }),
+  adminUpdateWork: (id: number, payload: Partial<Work>) =>
+    request<Work>(`/admin/works/${id}`, { method: 'PUT', body: payload }),
+  adminDeleteWork: (id: number) =>
+    request<{ ok: boolean }>(`/admin/works/${id}`, { method: 'DELETE' }),
+  adminQuestions: (params: {
+    page?: number
+    pageSize?: number
+    search?: string
+    workId?: number
+    qtype?: string
+    status?: string
+  }) => request<Page<Question>>(`/admin/questions${query(params)}`),
+  adminCreateQuestion: (payload: Record<string, unknown>) =>
+    request<Question>('/admin/questions', { method: 'POST', body: payload }),
+  adminUpdateQuestion: (id: number, payload: Record<string, unknown>) =>
+    request<Question>(`/admin/questions/${id}`, { method: 'PUT', body: payload }),
+  adminDeleteQuestion: (id: number) =>
+    request<{ ok: boolean }>(`/admin/questions/${id}`, { method: 'DELETE' }),
+  adminUsers: (params: { page?: number; pageSize?: number; search?: string }) =>
+    request<Page<User>>(`/admin/users${query(params)}`),
+  adminUpdateUser: (id: number, payload: { role?: string; status?: string }) =>
+    request<User>(`/admin/users/${id}`, { method: 'PATCH', body: payload }),
+}
+
+export function roomStateFromPayload(payload: { room: RoomView | null } | null): RoomView | null {
+  return payload?.room || null
+}

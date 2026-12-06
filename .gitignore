@@ -1,0 +1,31 @@
+# 环境与密钥
+.env
+.env.local
+*.local
+
+# Go
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.out
+
+# 前端
+web/node_modules/
+web/dist/
+web/.vite/
+web/.eslintcache
+web/*.tsbuildinfo
+web/tsconfig.tsbuildinfo
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 运行数据
+*.log
+tmp/
