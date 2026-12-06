@@ -28,7 +28,7 @@
 | `ADMIN_NICKNAME` | 管理员 | |
 | `ALLOWED_ORIGINS` | localhost | 逗号分隔；`*` 允许全部 |
 | `TRUSTED_PROXIES` | 空 | 反向代理网段/IP，逗号分隔 |
-| `REALTIME_ENABLED` | true（Vercel 自动 false） | 是否启用在房间/WebSocket/语音 |
+| `REALTIME_ENABLED` | true | 是否启用在线房间/WebSocket/语音；Vercel 同样支持 |
 | `WEB_DIST` | 空 | 可选：使用外部前端目录；留空则使用二进制内嵌前端 |
 | `GAME_MIN_PLAYERS` | 2 | |
 | `GAME_MAX_PLAYERS` | 6 | |

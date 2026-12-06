@@ -417,7 +417,7 @@ cd web && npm run lint
 - 手动切换服务器中转后，PCM 音频帧端到端播放无控制台错误；
 - 将 `web/dist` 移走后，单文件二进制仍能正常返回首页与静态资源；
 - 移动端 390px 布局无横向溢出；
-- Vercel 环境模拟（`VERCEL=1`）下自动关闭实时连接，练习/面对面仍可用。
+- Vercel 环境返回 `realtimeEnabled=true`，在线房间与语音入口保持开放。
 
 ## Docker 部署
 
@@ -478,15 +478,17 @@ Vercel 导入仓库，Root Directory 保持根目录，配置 `DATABASE_URL`、`
 ```text
 Vercel → Go 函数
   ├── 登录 / 题库 / 排行榜 / 管理后台
+  ├── 在线房间 / WebSocket
   ├── 单人练习
-  └── 面对面 PK
+  ├── 面对面 PK
+  └── P2P / 服务器中转语音
 ```
 
-> 长期 WebSocket 不适合 Vercel Function，因此整站模式会自动返回 `realtimeEnabled=false`，前端隐藏在线房间与语音入口；练习、面对面 PK、后台等功能不受影响。详见 [VERCEL.md](docs/VERCEL.md)。
+Vercel Functions 已支持 WebSocket，整站模式会返回 `realtimeEnabled=true`，所有功能默认开放。连接会在 Function 最大时长（通常 300 秒）后关闭，前端会自动重连；长时间语音房间或严格的多实例房间共享建议使用独立 Go 后端。详见 [VERCEL.md](docs/VERCEL.md)。
 
 ### 推荐生产模式：静态前端 + 独立 Go 后端
 
-在线房间和语音需要长连接，建议：
+如果对局时间较长，或需要稳定支持多实例扩容，可以使用静态前端 + 独立 Go 服务：
 
 ```text
 Vercel（web/ 静态前端） ── WSS/HTTPS ──► 独立 Go 服务（房间 + 语音）

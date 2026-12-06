@@ -161,13 +161,11 @@ streak = min(previousStreak, 4) * 10
 - 服务端验证当前题、当前玩家和重复提交，推进下一题。
 - 最后一题后写入全局 `matches` / `match_players` / `match_answers`。
 
-### 5.3 Vercel 降级
+### 5.3 Vercel 实时能力
 
-`VERCEL` 环境自动将 `realtimeEnabled` 设为 `false`。前端检测 `/api/config` 后：
+Vercel Functions 支持 WebSocket，`/api/config` 在 Vercel 环境返回 `realtimeEnabled=true`，在线房间、语音信令、P2P 语音和服务器中转均保持开放。
 
-- 保留沙箱模式、面对面 PK、题库、排行榜、后台；
-- 禁用在线房间、语音入口；
-- 若需要在线房间，使用「Vercel 静态前端 + 独立 Go 服务」架构。
+连接固定在一个 Function 实例上，并会在 Function 达到最大时长后关闭；前端自动重连，普通对局通常可在时限内完成。需要长时间房间或严格的多实例状态共享时，使用「Vercel 静态前端 + 独立 Go 服务」。
 
 参见 [VERCEL.md](VERCEL.md)。
 

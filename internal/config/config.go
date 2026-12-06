@@ -76,7 +76,7 @@ func Load() (*Config, error) {
 		ServerTimeZone:   env("TZ", "Asia/Shanghai"),
 		MaxUploadBytes:   envInt64("MAX_UPLOAD_BYTES", 32<<20),
 		VoiceFrameMaxLen: envInt("VOICE_FRAME_MAX_BYTES", 4096),
-		RealtimeEnabled:  envBool("REALTIME_ENABLED", !isVercel),
+		RealtimeEnabled:  envBool("REALTIME_ENABLED", true),
 		Vercel:           isVercel,
 	}
 

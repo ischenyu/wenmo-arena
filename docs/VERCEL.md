@@ -2,7 +2,7 @@
 
 Vercel 对长期 WebSocket 连接支持有限。本项目提供两种部署方式：
 
-## 方式一：整站 Go 服务部署到 Vercel（快速体验）
+## 方式一：整站 Go 服务部署到 Vercel（全部功能）
 
 根目录 [vercel.json](../vercel.json) 的 `buildCommand` 只有一行短命令，实际构建由 [`scripts/vercel-build.sh`](../scripts/vercel-build.sh) 完成：
 
@@ -44,25 +44,31 @@ Vercel 对长期 WebSocket 连接支持有限。本项目提供两种部署方�
 | 管理后台 | ✅ |
 | 单人练习 | ✅ |
 | 面对面 PK | ✅ |
-| 在线房间 / WebSocket | ❌（由 `realtimeEnabled=false` 自动隐藏） |
-| P2P / 服务器中转语音 | ❌ |
+| 在线房间 / WebSocket | ✅ |
+| P2P / 服务器中转语音 | ✅ |
+
+Vercel Functions 现在支持 WebSocket（需要开启 Fluid compute，新建项目默认开启）。Go 服务直接处理 `/ws` 升级请求，不需要额外的实时服务。
 
 Vercel 运行环境会自动：
 
 ```env
 APP_ENV=production
 SERVER_ADDR=:$PORT
-REALTIME_ENABLED=false
+REALTIME_ENABLED=true
 DB_MAX_CONNS=5
 ```
 
-`/api/config` 返回 `deployment: "vercel"` 和 `realtimeEnabled: false`，前端会自动显示“在线预览模式”，将在线房间入口禁用。练习、面对面 PK、后台和题库仍然可用。
+`/api/config` 返回 `deployment: "vercel"` 和 `realtimeEnabled: true`，前端会显示完整的在线房间、语音和对战入口。如果之前手动设置过 `REALTIME_ENABLED=false`，请删除该变量或改为 `true` 后重新部署。
 
-> 如果强制 `REALTIME_ENABLED=true`，前端会尝试连接 `/ws`；但 Vercel Function 不保证长期 WebSocket，请勿在生产依赖该方式。
+### WebSocket 连接时长
+
+Vercel Function 的连接会在函数达到最大执行时长后关闭；默认上限通常为 300 秒。前端已实现自动重连，并在重连后通过 `sync` 恢复房间；普通对局通常在 3 分钟内结束。WebSocket 断开时语音会停止，重新连接后需要再次点击开启语音；如果需要长时间语音房间，建议使用独立 Go 后端。
+
+另外，Vercel 会把同一条 WebSocket 固定在同一个函数实例上；如果低并发下所有玩家进入同一房间，房间状态一致。平台扩容到多实例后，不同房间可能落在不同实例；需要严格的多实例房间共享时，请使用方式二。
 
 ## 方式二：Vercel 静态前端 + 独立 Go 后端（推荐生产）
 
-这是保留在线房间和语音的推荐架构：
+如果房间生命周期较长，或需要严格的多实例共享状态，推荐这种架构：
 
 ```text
 Vercel CDN ── 前端静态资源
@@ -102,7 +108,7 @@ npm run build
 
 ### WebSocket 连接失败 / 一直重连
 
-整站 Vercel 模式不支持长期 WebSocket，请按方式二把后端放到长连接服务器，并将 `REALTIME_ENABLED=true`。前端会自动显示在线模式的入口。
+确认项目已开启 Fluid compute。Vercel WebSocket 连接会在函数达到最大时长后关闭，前端会自动重连；如果出现频繁重连或房间状态不同步，检查是否触发了 Function 时限或多实例扩容，必要时改用方式二。
 
 ### 数据库连接失败
 
