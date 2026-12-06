@@ -137,6 +137,7 @@ onMounted(async () => {
             <div class="name-line">
               <h1>{{ auth.user?.nickname }}</h1>
               <span v-if="auth.isAdmin" class="chip chip-gold">后台管理</span>
+              <span v-else-if="auth.isGuest" class="chip guest-chip">访客</span>
               <span v-else class="chip">玩家</span>
             </div>
             <span class="username">@{{ auth.user?.username }}</span>
@@ -151,7 +152,10 @@ onMounted(async () => {
             </p>
             <div class="profile-actions">
               <button type="button" class="btn btn-sm btn-ghost" @click="openEdit">编辑昵称</button>
-              <RouterLink to="/" class="btn btn-sm">再来一局</RouterLink>
+              <RouterLink v-if="auth.isGuest" to="/login" class="btn btn-sm"
+                >登录保存战绩</RouterLink
+              >
+              <RouterLink v-else to="/" class="btn btn-sm">再来一局</RouterLink>
             </div>
           </div>
           <div class="profile-stats">
@@ -174,6 +178,12 @@ onMounted(async () => {
           </div>
         </div>
       </header>
+
+      <div v-if="auth.isGuest" class="guest-profile-bar">
+        <span class="guest-profile-mark">访</span>
+        <p>当前是访客模式，昵称和战绩不会长期保存。登录后即可累积积分、保存对战记录。</p>
+        <RouterLink to="/login">去登录 →</RouterLink>
+      </div>
 
       <div class="profile-grid">
         <section class="history-panel panel">
@@ -435,6 +445,57 @@ onMounted(async () => {
 .profile-stats span {
   color: var(--muted);
   font-size: 0.56rem;
+}
+
+.guest-chip {
+  background: #fff5e2 !important;
+  color: #a3782b !important;
+}
+
+.guest-profile-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.8rem 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid rgba(236, 183, 94, 0.3);
+  border-radius: 12px;
+  background: #fffdf7;
+}
+
+.guest-profile-mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #fff2d9;
+  color: #b07c24;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+.guest-profile-bar p {
+  flex: 1;
+  margin: 0;
+  color: #8c7651;
+  font-size: 0.64rem;
+  line-height: 1.5;
+}
+
+.guest-profile-bar a {
+  flex: none;
+  color: #0f9d79;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .guest-profile-bar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 .profile-grid {
@@ -734,6 +795,57 @@ onMounted(async () => {
 }
 
 @media (max-width: 980px) {
+  .guest-chip {
+    background: #fff5e2 !important;
+    color: #a3782b !important;
+  }
+
+  .guest-profile-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0.8rem 0 1rem;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid rgba(236, 183, 94, 0.3);
+    border-radius: 12px;
+    background: #fffdf7;
+  }
+
+  .guest-profile-mark {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: #fff2d9;
+    color: #b07c24;
+    font-size: 0.62rem;
+    font-weight: 800;
+  }
+
+  .guest-profile-bar p {
+    flex: 1;
+    margin: 0;
+    color: #8c7651;
+    font-size: 0.64rem;
+    line-height: 1.5;
+  }
+
+  .guest-profile-bar a {
+    flex: none;
+    color: #0f9d79;
+    font-size: 0.62rem;
+    font-weight: 700;
+  }
+
+  @media (max-width: 600px) {
+    .guest-profile-bar {
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+  }
+
   .profile-grid {
     grid-template-columns: 1fr;
   }

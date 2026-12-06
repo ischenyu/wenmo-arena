@@ -256,6 +256,9 @@ onMounted(async () => {
               {{ mode === 'login' ? '立即注册' : '去登录' }}
             </button>
           </p>
+
+          <RouterLink to="/" class="guest-enter"> 先以访客身份玩 <span>→</span> </RouterLink>
+          <p class="guest-enter-note">访客可以正常组队和练习，但战绩不会保存。</p>
         </div>
 
         <p class="form-footnote">文明答题 · 友好交流 · 语音直连失败会自动切换服务器中继</p>
@@ -601,6 +604,30 @@ h1 span::after {
   width: 100%;
   margin-top: 0.35rem;
   letter-spacing: 0.22em;
+}
+
+.guest-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 1.1rem;
+  color: #0f9d79;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.guest-enter span {
+  transition: transform 0.2s;
+}
+
+.guest-enter:hover span {
+  transform: translateX(3px);
+}
+
+.guest-enter-note {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.6rem;
 }
 
 .switch-hint {

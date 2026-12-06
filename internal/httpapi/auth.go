@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
+	"wenmo-arena/internal/models"
 	"wenmo-arena/internal/store"
 )
 
@@ -64,6 +66,55 @@ func (a *API) register(c *gin.Context) {
 		"token":     token,
 		"expiresAt": exp,
 		"user":      u,
+	})
+}
+
+func (a *API) guest(c *gin.Context) {
+	var req struct {
+		Nickname string `json:"nickname"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	nickname := strings.TrimSpace(req.Nickname)
+	if nickname == "" {
+		nickname = "访客" + strings.ToUpper(auth.RandomToken(2))
+	}
+	if err := auth.ValidateNickname(nickname); err != nil {
+		abort(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	hash, err := auth.HashPassword(auth.RandomToken(24))
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "访客身份创建失败")
+		return
+	}
+	var u models.User
+	for i := 0; i < 5; i++ {
+		username := "guest_" + auth.RandomToken(6)
+		u, err = a.store.CreateGuestUser(c.Request.Context(), username, nickname, hash)
+		if err == nil {
+			break
+		}
+		if err != store.ErrConflict {
+			writeStoreError(c, err)
+			return
+		}
+	}
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "访客身份创建失败，请重试")
+		return
+	}
+	token, exp, err := a.auth.IssueAccessToken(u.ID, u.Username, u.Role)
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "签发访客凭证失败")
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = a.store.CleanupGuests(ctx)
+	}()
+	c.JSON(http.StatusCreated, gin.H{
+		"token": token, "expiresAt": exp, "user": u, "guest": true,
 	})
 }
 

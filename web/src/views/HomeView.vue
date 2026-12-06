@@ -316,7 +316,7 @@ watch(
           <div>
             <span class="mode-kicker">同屏对战</span>
             <h2>面对面 PK</h2>
-            <p>两个人、一台设备，各自登录账号，轮流答题比高低。</p>
+            <p>两个人、一块大屏，左右同时答题，看看谁更快更准。</p>
           </div>
           <span class="mode-arrow">开一局 →</span>
         </RouterLink>

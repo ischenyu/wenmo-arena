@@ -43,8 +43,8 @@ function onDocumentClick(event: MouseEvent) {
 async function logout() {
   userOpen.value = false
   await auth.logout()
-  ui.toast('已退出，下次见', 'info')
-  await router.push('/login')
+  ui.toast('已退出，已切换为访客模式', 'info')
+  await router.push('/')
 }
 
 onMounted(() => {
@@ -97,6 +97,9 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="user-wrap">
+          <RouterLink v-if="auth.isGuest" to="/login" class="btn btn-sm guest-login"
+            >登录保存</RouterLink
+          >
           <button class="user-btn" type="button" @click.stop="userOpen = !userOpen">
             <PlayerAvatar
               :id="auth.user?.id"
@@ -106,6 +109,7 @@ onBeforeUnmount(() => {
               :ring="false"
             />
             <span class="user-name">{{ auth.user?.nickname }}</span>
+            <span v-if="auth.isGuest" class="guest-tag">访客</span>
             <svg class="chev" :class="{ open: userOpen }" viewBox="0 0 12 8" width="10" height="7">
               <path
                 d="M1 1l5 5 5-5"
@@ -128,10 +132,14 @@ onBeforeUnmount(() => {
                 />
                 <div>
                   <strong>{{ auth.user?.nickname }}</strong>
-                  <small>@{{ auth.user?.username }}</small>
+                  <small v-if="auth.isGuest">访客模式 · 不保存战绩</small>
+                  <small v-else>@{{ auth.user?.username }}</small>
                 </div>
               </div>
-              <div class="menu-stats">
+              <div v-if="auth.isGuest" class="guest-menu-note">
+                可以正常组队、练习和面对面 PK，但战绩不会保存。
+              </div>
+              <div v-else class="menu-stats">
                 <span
                   ><b>{{ auth.user?.totalScore || 0 }}</b> 积分</span
                 >
@@ -143,6 +151,14 @@ onBeforeUnmount(() => {
                 <span>个人中心</span><i>→</i>
               </RouterLink>
               <RouterLink
+                v-if="auth.isGuest"
+                to="/login"
+                class="menu-item"
+                @click="userOpen = false"
+              >
+                <span>登录 / 注册（保存战绩）</span><i>→</i>
+              </RouterLink>
+              <RouterLink
                 v-if="auth.isAdmin"
                 to="/admin"
                 class="menu-item"
@@ -150,7 +166,7 @@ onBeforeUnmount(() => {
               >
                 <span>管理后台</span><i>→</i>
               </RouterLink>
-              <button type="button" class="menu-item danger" @click="logout">
+              <button v-if="!auth.isGuest" type="button" class="menu-item danger" @click="logout">
                 <span>退出登录</span><i>⏻</i>
               </button>
             </div>
@@ -173,6 +189,9 @@ onBeforeUnmount(() => {
           @click="mobileOpen = false"
         >
           {{ item.label }}
+        </RouterLink>
+        <RouterLink v-if="auth.isGuest" to="/login" class="mobile-link" @click="mobileOpen = false">
+          登录保存
         </RouterLink>
         <RouterLink v-if="auth.isAdmin" to="/admin" class="mobile-link" @click="mobileOpen = false">
           <span class="nav-mark admin">管</span> 管理
@@ -221,6 +240,35 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.35rem;
   margin-left: 1rem;
+}
+
+.guest-login {
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  .guest-login {
+    display: none;
+  }
+}
+
+.guest-tag {
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: #fff4dc;
+  color: #a3782b;
+  font-size: 0.54rem;
+  font-weight: 700;
+}
+
+.guest-menu-note {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #8a7148;
+  font-size: 0.6rem;
+  line-height: 1.6;
 }
 
 .nav-link {
@@ -317,6 +365,9 @@ onBeforeUnmount(() => {
 
 .user-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .user-btn {

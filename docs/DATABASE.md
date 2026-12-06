@@ -88,6 +88,7 @@ works 1 ───────< questions
 | wins | INTEGER | 默认 0 | 第一名次数 |
 | created_at | TIMESTAMPTZ | 默认 now() | |
 | last_login_at | TIMESTAMPTZ | 可空 | |
+| is_guest | BOOLEAN | 默认 false | 访客临时账号；不计入排行榜，24 小时后清理 |
 
 ### 4.2 works 追加列
 
@@ -176,12 +177,13 @@ works 1 ───────< questions
 | assignments | JSONB | 每题属于哪位玩家 |
 | answers | JSONB | 逐题答案与判分 |
 | host_score / guest_score | INTEGER | 比分 |
+| answers | JSONB | 两侧逐题答案；由行锁保证同时作答安全 |
 | host_correct / guest_correct | INTEGER | 答对数 |
 | current_index | INTEGER | 当前题序 |
 | status | TEXT | playing / finished |
 | started_at / updated_at / finished_at | TIMESTAMPTZ | |
 
-练习不会写入排行榜；面对面 PK 结束后复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
+练习不会写入排行榜。访客练习完成后删除会话；访客面对面在结束后删除 `face_matches`，不写 `matches`。正式账号面对面复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
 
 ### 4.9 新增索引
 
@@ -275,7 +277,7 @@ WHERE answer_index IS NULL OR answer_index NOT BETWEEN 0 AND 3;
 ## 9. 备份
 
 ```bash
-pg_dump -h 192.168.0.115 -p 5432 -U game -d game -Fc -f game-$(date +%F).dump
+pg_dump -h 127.0.0.1 -p 5432 -U game -d game -Fc -f game-$(date +%F).dump
 pg_restore -h <host> -U game -d game --clean --if-exists game-2026-12-06.dump
 ```
 

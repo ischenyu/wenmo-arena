@@ -10,6 +10,7 @@ export interface User {
   wins: number
   createdAt?: string
   lastLoginAt?: string
+  isGuest?: boolean
 }
 
 export interface Work {
@@ -304,42 +305,44 @@ export interface ModePlayer {
   won?: boolean
 }
 
-export interface FaceState {
-  matchId: string
-  status: 'playing' | 'finished'
-  players: ModePlayer[]
-  index: number
+export interface FaceSide {
+  userId: number
+  username: string
+  nickname: string
+  avatar: string
+  role: 'host' | 'guest'
+  score: number
+  correctCount: number
+  answeredCount: number
   total: number
-  hostScore: number
-  guestScore: number
-  currentUserId?: number
-  currentRole?: 'host' | 'guest'
+  finished: boolean
   question?: ModeQuestion
-  answered?: boolean
-  nextUserId?: number
-  lastAnswer?: {
-    correct: boolean
-    selectedText: string
-    points: number
-    correctIndex?: number
-    correctText: string
-    explanation: string
-  }
-  standings?: ModePlayer[]
-  finished?: boolean
-  guestToken?: string
 }
 
-export interface FaceAnswerResult {
+export interface FaceReveal {
   correct: boolean
   correctIndex?: number
   correctText: string
   selectedText: string
   points: number
   explanation: string
-  nextUserId: number
-  scores: { host: number; guest: number }
+  userId: number
 }
+
+export interface FaceState {
+  matchId: string
+  status: 'playing' | 'finished'
+  total: number
+  host: FaceSide
+  guest: FaceSide
+  finished?: boolean
+  standings?: ModePlayer[]
+  guestToken?: string
+  reveal?: FaceReveal
+  playerId?: number
+}
+
+export type FaceAnswerResponse = FaceState & { reveal: FaceReveal; playerId: number }
 
 export interface WSTicket {
   ticket: string
@@ -352,6 +355,7 @@ export interface AuthResponse {
   token: string
   expiresAt: string
   user: User
+  guest?: boolean
 }
 
 export interface ICEConfig {

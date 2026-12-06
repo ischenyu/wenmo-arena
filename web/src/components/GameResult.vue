@@ -35,6 +35,9 @@ const duration = computed(() => {
           <span class="eyebrow">本局结果</span>
           <h2>{{ won ? '你赢啦！' : '本局结束' }}</h2>
           <p>房间 {{ roomCode }} · {{ result.questionCount }} 题 · {{ duration }}</p>
+          <span v-if="auth.isGuest" class="guest-result-note"
+            >访客对局不保存战绩，登录后才会记录</span
+          >
         </div>
 
         <div class="podium">

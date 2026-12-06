@@ -8,14 +8,14 @@ import (
 	"wenmo-arena/internal/models"
 )
 
-const userColumns = `id, username, nickname, role, status, avatar, total_score, games_played, wins, created_at, last_login_at`
+const userColumns = `id, username, nickname, role, status, avatar, total_score, games_played, wins, created_at, last_login_at, is_guest`
 
 func scanUser(row interface {
 	Scan(dest ...any) error
 }) (models.User, error) {
 	var u models.User
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt)
+		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest)
 	return u, err
 }
 
@@ -24,7 +24,7 @@ func scanUserWithSecret(row interface {
 }) (models.UserWithSecret, error) {
 	var u models.UserWithSecret
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.PasswordHash)
+		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest, &u.PasswordHash)
 	return u, err
 }
 
@@ -35,6 +35,21 @@ func (s *Store) CreateUser(ctx context.Context, username, nickname, passwordHash
 		return models.User{}, ErrConflict
 	}
 	return u, err
+}
+
+func (s *Store) CreateGuestUser(ctx context.Context, username, nickname, passwordHash string) (models.User, error) {
+	u, err := scanUser(s.Pool.QueryRow(ctx, `INSERT INTO users(username, nickname, password_hash, is_guest)
+		VALUES($1,$2,$3,true) RETURNING `+userColumns, strings.ToLower(username), nickname, passwordHash))
+	if IsUniqueViolation(err) {
+		return models.User{}, ErrConflict
+	}
+	return u, err
+}
+
+// CleanupGuests removes abandoned temporary accounts and their child rows.
+func (s *Store) CleanupGuests(ctx context.Context) error {
+	_, err := s.Pool.Exec(ctx, `DELETE FROM users WHERE is_guest=true AND created_at < now() - interval '24 hours'`)
+	return err
 }
 
 func (s *Store) GetUserByUsername(ctx context.Context, username string) (models.UserWithSecret, error) {
@@ -80,7 +95,7 @@ func (s *Store) ListUsers(ctx context.Context, search string, page, pageSize int
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	where := "WHERE 1=1"
+	where := "WHERE is_guest=false"
 	args := []any{}
 	if search = strings.TrimSpace(search); search != "" {
 		args = append(args, "%"+search+"%")
@@ -122,7 +137,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.Leaderboar
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT id, username, nickname, avatar, total_score,
 		games_played, wins FROM users
-		WHERE status='active' AND games_played > 0
+		WHERE status='active' AND is_guest=false AND games_played > 0
 		ORDER BY total_score DESC, wins DESC, id ASC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -174,11 +189,11 @@ func (s *Store) MatchHistory(ctx context.Context, userID int64, limit int) ([]mo
 func (s *Store) AdminStats(ctx context.Context) (models.AdminStats, error) {
 	var st models.AdminStats
 	err := s.Pool.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM users),
+		(SELECT count(*) FROM users WHERE is_guest=false),
 		(SELECT count(*) FROM works),
 		(SELECT count(*) FROM questions),
 		(SELECT count(*) FROM matches),
-		(SELECT count(*) FROM users WHERE last_login_at >= now() - interval '24 hours')`).
+		(SELECT count(*) FROM users WHERE is_guest=false AND last_login_at >= now() - interval '24 hours')`).
 		Scan(&st.Users, &st.Works, &st.Questions, &st.Matches, &st.ActiveToday)
 	return st, err
 }

@@ -12,7 +12,6 @@ const router = createRouter({
       path: '/',
       name: 'home',
       component: () => import('@/views/HomeView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/login',
@@ -24,31 +23,27 @@ const router = createRouter({
       path: '/practice',
       name: 'practice',
       component: () => import('@/views/PracticeView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/face-to-face',
       name: 'face',
       component: () => import('@/views/FaceToFaceView.vue'),
-      meta: { requiresAuth: true },
+      meta: { hideHeader: true, hideMusic: true, hideGuestNotice: true },
     },
     {
       path: '/room/:code',
       name: 'room',
       component: () => import('@/views/RoomView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/library',
       name: 'library',
       component: () => import('@/views/LibraryView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/leaderboard',
       name: 'leaderboard',
       component: () => import('@/views/LeaderboardView.vue'),
-      meta: { requiresAuth: true },
     },
     {
       path: '/profile',

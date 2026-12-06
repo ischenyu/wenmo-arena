@@ -1,7 +1,7 @@
 import type {
   AdminStats,
   AuthResponse,
-  FaceAnswerResult,
+  FaceAnswerResponse,
   FaceState,
   PracticeAnswerResult,
   PracticeStart,
@@ -21,8 +21,9 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api'
 const TOKEN_KEY = 'wenmo.token'
+const GUEST_TOKEN_KEY = 'wenmo.guest.token'
 
-let token = localStorage.getItem(TOKEN_KEY) || ''
+let token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(GUEST_TOKEN_KEY) || ''
 
 export class APIError extends Error {
   status: number
@@ -33,10 +34,20 @@ export class APIError extends Error {
   }
 }
 
-export function setAPIToken(value: string | null) {
+export function setAPIToken(value: string | null, persist = true) {
   token = value || ''
-  if (token) localStorage.setItem(TOKEN_KEY, token)
-  else localStorage.removeItem(TOKEN_KEY)
+  if (!token) {
+    localStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(GUEST_TOKEN_KEY)
+    return
+  }
+  if (persist) {
+    localStorage.setItem(TOKEN_KEY, token)
+    sessionStorage.removeItem(GUEST_TOKEN_KEY)
+  } else {
+    sessionStorage.setItem(GUEST_TOKEN_KEY, token)
+    localStorage.removeItem(TOKEN_KEY)
+  }
 }
 
 export function getAPIToken() {
@@ -120,6 +131,8 @@ export const api = {
     request<AuthResponse>('/auth/register', { method: 'POST', body: payload, quietAuth: true }),
   login: (payload: { username: string; password: string }) =>
     request<AuthResponse>('/auth/login', { method: 'POST', body: payload, quietAuth: true }),
+  guest: (payload: { nickname?: string } = {}) =>
+    request<AuthResponse>('/auth/guest', { method: 'POST', body: payload, quietAuth: true }),
   me: () => request<{ user: User }>('/auth/me'),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   wsTicket: () => request<WSTicket>('/auth/ws-ticket', { method: 'POST' }),
@@ -143,6 +156,13 @@ export const api = {
       body: payload,
     }),
 
+  startFaceLocal: (payload: {
+    opponentNickname: string
+    rounds: number
+    workIds?: number[]
+    qtypes?: string[]
+    difficulty?: number[]
+  }) => request<FaceState>('/face-to-face/local', { method: 'POST', body: payload }),
   startFaceToFace: (payload: {
     opponentUsername: string
     opponentPassword: string
@@ -155,9 +175,7 @@ export const api = {
   answerFaceToFace: (
     id: string,
     payload: { guestToken?: string; questionId: number; index: number | null; text: string },
-  ) => request<FaceAnswerResult>(`/face-to-face/${id}/answer`, { method: 'POST', body: payload }),
-  nextFaceToFace: (id: string) =>
-    request<FaceState>(`/face-to-face/${id}/next`, { method: 'POST', body: {} }),
+  ) => request<FaceAnswerResponse>(`/face-to-face/${id}/answer`, { method: 'POST', body: payload }),
 
   adminStats: () => request<AdminStats>('/admin/stats'),
   adminWorks: (params: { page?: number; pageSize?: number; search?: string; status?: string }) =>

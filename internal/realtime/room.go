@@ -576,6 +576,13 @@ func (r *Room) finishGame() {
 		MatchID: g.MatchID, Standings: standings, QuestionCount: len(g.Questions),
 		StartedAt: g.StartedAt.UnixMilli(), EndedAt: nowMS(), Winners: winners,
 	}
+	guestMatch := false
+	for _, p := range r.players {
+		if p.User.IsGuest {
+			guestMatch = true
+			break
+		}
+	}
 	record := store.MatchRecord{
 		ID: g.MatchID, RoomCode: r.code, HostUserID: r.hostID,
 		QuestionCount: len(g.Questions), SecondsPerQuestion: g.Seconds,
@@ -591,13 +598,15 @@ func (r *Room) finishGame() {
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := r.hub.store.RecordMatch(ctx, record); err != nil {
-			log.Printf("persist match %s: %v", record.ID, err)
-		}
-	}()
+	if !guestMatch {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := r.hub.store.RecordMatch(ctx, record); err != nil {
+				log.Printf("persist match %s: %v", record.ID, err)
+			}
+		}()
+	}
 	r.broadcastJSON(TypeGameOver, payload)
 	r.broadcastState()
 	r.broadcastSystem("本局结束，辛苦啦！")

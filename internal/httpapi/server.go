@@ -80,6 +80,7 @@ func (a *API) buildRouter() *gin.Engine {
 		{
 			authGroup.POST("/register", a.rateLimit("register", 10, time.Hour), a.register)
 			authGroup.POST("/login", a.rateLimit("login", 30, 10*time.Minute), a.login)
+			authGroup.POST("/guest", a.rateLimit("guest", 60, 10*time.Minute), a.guest)
 			authGroup.GET("/me", a.requireAuth(), a.me)
 			authGroup.POST("/logout", a.requireAuth(), a.logout)
 			authGroup.POST("/ws-ticket", a.requireAuth(), a.wsTicket)
@@ -98,9 +99,9 @@ func (a *API) buildRouter() *gin.Engine {
 		face := api.Group("/face-to-face", a.requireAuth())
 		{
 			face.POST("", a.rateLimit("face", 40, 10*time.Minute), a.startFaceMatch)
+			face.POST("/local", a.rateLimit("face-local", 60, 10*time.Minute), a.startLocalFaceMatch)
 			face.GET("/:id", a.getFaceMatch)
 			face.POST("/:id/answer", a.answerFaceMatch)
-			face.POST("/:id/next", a.nextFaceMatch)
 		}
 
 		admin := api.Group("/admin", a.requireAuth(), a.requireAdmin())

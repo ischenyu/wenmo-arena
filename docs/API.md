@@ -148,6 +148,16 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 }
 ```
 
+### POST `/api/auth/guest`
+
+无需登录，创建临时访客身份。前端默认调用；访客 24 小时后清理，不计入排行榜。
+
+```json
+{ "nickname": "访客A1B2" }
+```
+
+返回 `201`，结构同登录，附 `"guest": true`。
+
 ### POST `/api/auth/login`
 
 ```json
@@ -296,65 +306,81 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 
 ## 4. 面对面 PK
 
-所有接口需要登录（房主账号）。对手使用**用户名 + 密码**在创建时完成一次身份校验。
+左右双栏、同时答题。两位玩家各自拿到交替分配的题目，互不等待；支持访客直接对战，也支持双方账号对战。
 
-### POST `/api/face-to-face`
+### POST `/api/face-to-face/local`
+
+访客/登录用户作为玩家一，服务端自动创建玩家二访客。
 
 ```json
 {
-  "opponentUsername": "friend01",
-  "opponentPassword": "Passw0rd!",
-  "rounds": 4,
+  "opponentNickname": "玩家二",
+  "rounds": 6,
   "workIds": [],
   "qtypes": [],
   "difficulty": []
 }
 ```
 
-`rounds` 表示**每人**题数，允许 4–10；实际总题数为 `rounds × 2`（题量不足时以实际为准）。
+`rounds` 表示**每人**题数，允许 4–10，实际总题数为 `rounds × 2`（题量不足时以实际为准）。返回 `host`、`guest` 两个答题侧及 `guestToken`。
 
-返回 `201`：
+### POST `/api/face-to-face`
+
+已有账号对战，玩家二使用用户名 + 密码验证；双方成绩保存到排行榜。
 
 ```json
 {
-  "matchId": "uuid",
-  "guestToken": "一次性对手令牌",
-  "status": "playing",
-  "players": [
-    { "userId": 1, "username": "host", "nickname": "小橘子", "role": "host", "score": 0, "correctCount": 0 },
-    { "userId": 2, "username": "friend01", "nickname": "阿蓝", "role": "guest", "score": 0, "correctCount": 0 }
-  ],
-  "index": 1,
-  "total": 8,
-  "currentUserId": 1,
-  "currentRole": "host",
-  "question": { "id": 1, "question": "……", "options": ["……"] }
+  "opponentUsername": "friend01",
+  "opponentPassword": "Passw0rd!",
+  "rounds": 6
 }
 ```
 
 ### GET `/api/face-to-face/:matchId`
 
-恢复当前回合、比分和题目；身份使用房主 Bearer Token。
+恢复对局状态：
+
+```json
+{
+  "matchId": "uuid",
+  "status": "playing",
+  "total": 12,
+  "host": {
+    "nickname": "玩家一",
+    "score": 120,
+    "answeredCount": 2,
+    "total": 6,
+    "finished": false,
+    "question": { "id": 1, "question": "……", "options": ["……"] }
+  },
+  "guest": {
+    "nickname": "玩家二",
+    "score": 0,
+    "answeredCount": 1,
+    "total": 6,
+    "finished": false,
+    "question": { "id": 2, "question": "……", "options": ["……"] }
+  }
+}
+```
 
 ### POST `/api/face-to-face/:matchId/answer`
 
-房主作答：
+玩家一：
 
 ```json
 { "questionId": 1, "index": 1, "text": "" }
 ```
 
-对手作答时额外带 `guestToken`：
+玩家二额外带 `guestToken`：
 
 ```json
 { "guestToken": "...", "questionId": 2, "index": null, "text": "答案" }
 ```
 
-服务端校验当前回合、guestToken 和题目 ID。返回正确答案、解析、得分和下一回合玩家 ID。
+服务端用行锁处理并发提交，两位玩家可以真正同时作答。返回最新的 `host` / `guest` 两侧题目、比分，以及本次 `reveal`（正确答案与解析）。
 
-### POST `/api/face-to-face/:matchId/next`
-
-当前题已作答后推进下一题；最后一题后返回 `finished=true`、双人排名，并把本局成绩写入排行榜。
+全部题目答完后返回 `status: "finished"` 与 `standings`。访客对战不写入排行榜，并在结束后清理。
 
 ## 5. 管理端（`role=admin`）
 

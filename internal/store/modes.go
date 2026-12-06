@@ -108,6 +108,58 @@ func (s *Store) GetFaceMatch(ctx context.Context, id string, hostID int64) (mode
 	return m, nil
 }
 
+// MutateFaceMatch locks one face match, lets the caller validate/mutate it, then
+// writes the complete state back. It makes simultaneous left/right answers safe.
+func (s *Store) MutateFaceMatch(ctx context.Context, id string, hostID int64, mutate func(*models.FaceMatch) error) (models.FaceMatch, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return models.FaceMatch{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var m models.FaceMatch
+	var assignmentsRaw, answersRaw []byte
+	var finished *time.Time
+	err = tx.QueryRow(ctx, `SELECT id, host_user_id, guest_user_id, guest_token,
+		question_ids, assignments, answers, host_score, guest_score, host_correct, guest_correct,
+		current_index, status, started_at, finished_at
+		FROM face_matches WHERE id=$1 AND host_user_id=$2 FOR UPDATE`, id, hostID).
+		Scan(&m.ID, &m.HostUserID, &m.GuestUserID, &m.GuestToken, &m.QuestionIDs,
+			&assignmentsRaw, &answersRaw, &m.HostScore, &m.GuestScore, &m.HostCorrect, &m.GuestCorrect,
+			&m.CurrentIndex, &m.Status, &m.StartedAt, &finished)
+	if err != nil {
+		return m, mapErr(err)
+	}
+	if err := json.Unmarshal(assignmentsRaw, &m.Assignments); err != nil {
+		return m, fmt.Errorf("decode assignments: %w", err)
+	}
+	if err := json.Unmarshal(answersRaw, &m.Answers); err != nil {
+		return m, fmt.Errorf("decode face answers: %w", err)
+	}
+	m.FinishedAt = finished
+	if err := mutate(&m); err != nil {
+		return m, err
+	}
+	if m.Status == "finished" && m.FinishedAt == nil {
+		now := time.Now()
+		m.FinishedAt = &now
+	}
+	raw, err := json.Marshal(m.Answers)
+	if err != nil {
+		return m, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE face_matches SET answers=$2, host_score=$3, guest_score=$4,
+		host_correct=$5, guest_correct=$6, status=$7, finished_at=$8, updated_at=now()
+		WHERE id=$1`, m.ID, raw, m.HostScore, m.GuestScore, m.HostCorrect, m.GuestCorrect, m.Status, m.FinishedAt)
+	if err != nil {
+		return m, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return m, err
+	}
+	return m, nil
+}
+
 // SaveFaceAnswer appends an answer to the current question. It only succeeds if
 // current_index and the number of answers both match expectedIndex.
 func (s *Store) SaveFaceAnswer(ctx context.Context, id string, hostID int64, expectedIndex int, answers []models.FaceAnswer, hostScore, guestScore, hostCorrect, guestCorrect int) (bool, error) {
@@ -157,3 +209,13 @@ func FaceAnswersByQuestion(m models.FaceMatch) map[int64]models.FaceAnswer {
 }
 
 func PracticeAnswerKey(id int64) string { return strconv.FormatInt(id, 10) }
+
+func (s *Store) DeletePractice(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `DELETE FROM practice_sessions WHERE id=$1`, id)
+	return err
+}
+
+func (s *Store) DeleteFaceMatch(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `DELETE FROM face_matches WHERE id=$1`, id)
+	return err
+}

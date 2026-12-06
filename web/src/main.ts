@@ -18,12 +18,9 @@ router.beforeEach(async (to) => {
   await auth.init()
 
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    return { name: 'login', query: { redirect: to.fullPath } }
-  }
-  if (to.meta.guestOnly && auth.isLoggedIn) {
     return { name: 'home' }
   }
-  if (to.meta.admin && !auth.isAdmin) {
+  if ((to.meta.guestOnly && auth.isMember) || (to.meta.admin && !auth.isAdmin)) {
     return { name: 'home' }
   }
   return true

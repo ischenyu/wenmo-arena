@@ -18,8 +18,8 @@ npm run lint
 - `/` 游戏大厅
 - `/room/:code` 联机对局
 - `/library` 题库
-- `/practice` 单人练习
-- `/face-to-face` 面对面 PK
+- `/practice` 单人练习（访客可玩）
+- `/face-to-face` 面对面 PK（左右双栏同时答题，访客可玩）
 - `/leaderboard` 排行榜
 - `/profile` 个人中心
 - `/admin` 管理后台

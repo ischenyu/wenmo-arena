@@ -50,6 +50,13 @@ web/src/views ──> stores(room/voice/auth) ──> lib/api + lib/socket
 
 迁移执行器使用 PostgreSQL 会话级 `pg_advisory_lock`，可支持多实例同时启动而不会重复执行迁移。迁移文件在事务中通过 `PgConn().Exec(...).ReadAll()` 以简单协议执行，支持一个文件内多条 SQL。
 
+### 2.2 访客身份
+
+- 未登录访问时，前端自动调用 `POST /api/auth/guest` 创建临时访客，JWT 存在 `sessionStorage`。
+- 访客是 `users.is_guest=true` 的临时行，可正常取得 WS 票据、创建/加入房间、练习和面对面 PK。
+- 访客不计入排行榜、管理后台用户列表和注册玩家数；房间对局不写 `matches`，练习与面对面结束后清理。
+- 访客记录 24 小时后由下次访客创建时的清理任务删除。
+
 ## 3. WebSocket 生命周期
 
 ### 3.1 鉴权
@@ -153,13 +160,14 @@ streak = min(previousStreak, 4) * 10
 - 每次提交由服务端判分，答案状态写入 JSONB，完成一题再展示解析。
 - 不计入排行榜，适合碎片化练习。
 
-### 5.2 面对面 PK
+### 5.2 面对面 PK（左右分屏、同时答题）
 
-- 房主在创建时提交对手账号和密码，服务端用 bcrypt 校验一次，不保存密码。
-- 创建 `face_matches`，生成一次性 `guestToken`，题目交替分配给双方。
-- 同一台设备上，当前玩家作答；对手作答必须携带 `guestToken`。
-- 服务端验证当前题、当前玩家和重复提交，推进下一题。
-- 最后一题后写入全局 `matches` / `match_players` / `match_answers`。
+- 默认使用本地访客对战：玩家一只需当前访客身份，玩家二输入昵称后由服务端创建临时访客。
+- 正式账号可选择账号对战：对手用户名 + 密码只做一次 bcrypt 校验，不保存密码。
+- 题目交替分配给两位玩家，左右两侧各显示自己的当前题目，互不等待。
+- 提交时由 PostgreSQL `SELECT ... FOR UPDATE` 锁住整局，验证当前玩家、题号和是否重复，然后追加答案；并发提交也安全。
+- 每侧答完自动出现下一题，全部答完后计算排名。
+- 双方都是正式账号时写入 `matches` / `match_players` / `match_answers`；任一方是访客则不写排行榜，并在结束后清理本局。
 
 ### 5.3 Vercel 实时能力
 

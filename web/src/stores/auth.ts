@@ -13,22 +13,46 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(getAPIToken())
 
   const isLoggedIn = computed(() => Boolean(token.value && user.value))
-  const isAdmin = computed(() => user.value?.role === 'admin')
+  const isGuest = computed(() => Boolean(user.value?.isGuest))
+  const isMember = computed(() => isLoggedIn.value && !isGuest.value)
+  const isAdmin = computed(() => user.value?.role === 'admin' && !isGuest.value)
 
   async function init() {
     if (initialized.value) return
     initialized.value = true
     if (!token.value) {
       user.value = null
+      await createGuest()
       return
     }
     if (!user.value) loading.value = true
     try {
       const data = await api.me()
       user.value = data.user
-      cacheUser(data.user)
+      if (data.user.isGuest) {
+        localStorage.removeItem(USER_KEY)
+      } else {
+        cacheUser(data.user)
+      }
     } catch {
       clearSession()
+      await createGuest()
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function createGuest(nickname?: string) {
+    loading.value = true
+    try {
+      const data = await api.guest(nickname ? { nickname } : {})
+      applyGuestSession(data.token, data.user)
+      return data.user
+    } catch {
+      token.value = ''
+      user.value = null
+      initialized.value = true
+      return null
     } finally {
       loading.value = false
     }
@@ -59,15 +83,28 @@ export const useAuthStore = defineStore('auth', () => {
   function applySession(nextToken: string, nextUser: User) {
     token.value = nextToken
     user.value = nextUser
-    setAPIToken(nextToken)
+    setAPIToken(nextToken, true)
     cacheUser(nextUser)
+    initialized.value = true
+    // 访客切换到正式账号后必须用新身份重新连接。
+    const socket = useSocketStore()
+    socket.disconnect()
+    window.setTimeout(() => void socket.connect().catch(() => undefined), 0)
+  }
+
+  function applyGuestSession(nextToken: string, nextUser: User) {
+    token.value = nextToken
+    user.value = nextUser
+    setAPIToken(nextToken, false)
+    localStorage.removeItem(USER_KEY)
     initialized.value = true
   }
 
   async function updateProfile(nickname: string, avatar: string) {
     const data = await api.updateProfile({ nickname, avatar })
     user.value = data.user
-    cacheUser(data.user)
+    if (data.user.isGuest) localStorage.removeItem(USER_KEY)
+    else cacheUser(data.user)
     return data.user
   }
 
@@ -75,7 +112,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value) return
     const data = await api.me()
     user.value = data.user
-    cacheUser(data.user)
+    if (!data.user.isGuest) cacheUser(data.user)
   }
 
   async function logout() {
@@ -85,7 +122,18 @@ export const useAuthStore = defineStore('auth', () => {
       /* token 无状态，本地清理即可 */
     }
     clearSession()
-    useSocketStore().disconnect()
+    const socket = useSocketStore()
+    socket.disconnect()
+    await createGuest()
+    if (token.value) window.setTimeout(() => void socket.connect().catch(() => undefined), 0)
+  }
+
+  async function expireToGuest() {
+    clearSession()
+    const socket = useSocketStore()
+    socket.disconnect()
+    await createGuest()
+    if (token.value) window.setTimeout(() => void socket.connect().catch(() => undefined), 0)
   }
 
   function clearSession() {
@@ -105,11 +153,15 @@ export const useAuthStore = defineStore('auth', () => {
     loading,
     initialized,
     isLoggedIn,
+    isGuest,
+    isMember,
     isAdmin,
     init,
+    createGuest,
     login,
     register,
     logout,
+    expireToGuest,
     updateProfile,
     refresh,
     clearSession,

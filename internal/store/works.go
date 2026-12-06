@@ -176,7 +176,7 @@ func (s *Store) Meta(ctx context.Context) (map[string]int64, error) {
 	err := s.Pool.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM works WHERE COALESCE(status,'published')='published'),
 		(SELECT count(*) FROM questions WHERE COALESCE(status,'published')='published'),
-		(SELECT count(*) FROM users WHERE status='active'),
+		(SELECT count(*) FROM users WHERE status='active' AND is_guest=false),
 		(SELECT count(*) FROM matches)`).Scan(&works, &questions, &players, &matches)
 	return map[string]int64{
 		"works": works, "questions": questions, "players": players, "matches": matches,

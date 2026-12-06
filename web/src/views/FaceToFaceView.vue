@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { sfx } from '@/lib/sfx'
-import type { FaceAnswerResult, FaceState, Work } from '@/types'
+import type { FaceReveal, FaceState, ModeQuestion, Work } from '@/types'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
 
 type Phase = 'setup' | 'playing' | 'result'
+type Side = 'host' | 'guest'
 const STORAGE_KEY = 'wenmo.face.match'
 
 const router = useRouter()
@@ -18,18 +19,27 @@ const works = ref<Work[]>([])
 const qtypes = ref<string[]>([])
 const phase = ref<Phase>('setup')
 const starting = ref(false)
-const loading = ref(false)
-const showPassword = ref(false)
 const state = ref<FaceState | null>(null)
 const guestToken = ref('')
-const result = ref<FaceAnswerResult | null>(null)
-const selected = ref<number | null>(null)
-const answerText = ref('')
-const inputEl = ref<HTMLInputElement | null>(null)
+const showRules = ref(false)
 
+const hostResult = ref<FaceReveal | null>(null)
+const guestResult = ref<FaceReveal | null>(null)
+const hostRevealQuestion = ref<ModeQuestion | null>(null)
+const guestRevealQuestion = ref<ModeQuestion | null>(null)
+const hostSelected = ref<number | null>(null)
+const guestSelected = ref<number | null>(null)
+const hostText = ref('')
+const guestText = ref('')
+const hostLoading = ref(false)
+const guestLoading = ref(false)
+
+const accountMode = ref(false)
+const showPassword = ref(false)
 const form = reactive({
-  username: '',
-  password: '',
+  opponentNickname: '玩家二',
+  opponentUsername: '',
+  opponentPassword: '',
   rounds: 6,
   workId: 0,
   qtype: '',
@@ -42,32 +52,16 @@ const difficultyOptions = [
   { value: 3, label: '困难' },
 ]
 
-const question = computed(() => state.value?.question || null)
-const currentPlayer = computed(() =>
-  state.value?.players.find((p) => p.role === state.value?.currentRole),
-)
-const nextPlayer = computed(() => {
-  if (!result.value || !state.value) return null
-  return state.value.players.find((p) => p.userId === result.value?.nextUserId) || null
-})
-const canAnswer = computed(() => phase.value === 'playing' && !result.value && !loading.value)
-const progress = computed(() =>
-  state.value ? Math.min(100, ((state.value.index - 1) / state.value.total) * 100) : 0,
-)
-const handoffText = computed(() => {
-  if (!result.value) return ''
-  if (state.value?.index === state.value?.total) return '最后一题答完啦，看看结果'
-  return nextPlayer.value ? `把设备交给 ${nextPlayer.value.nickname}，继续下一题` : '继续下一题'
-})
+const host = computed(() => state.value?.host)
+const guest = computed(() => state.value?.guest)
+const finished = computed(() => state.value?.status === 'finished')
 const winner = computed(() => {
   if (!state.value?.standings) return null
   const sorted = [...state.value.standings].sort((a, b) => (a.rank || 9) - (b.rank || 9))
   if (sorted.length === 2 && sorted[0]?.rank === 1 && sorted[1]?.rank === 1) return null
   return sorted[0]
 })
-const isDraw = computed(() =>
-  Boolean(state.value?.standings && state.value.standings.every((p) => p.rank === 1)),
-)
+const isDraw = computed(() => Boolean(state.value?.standings?.every((p) => p.rank === 1)))
 
 function toggleDifficulty(value: number) {
   const at = form.difficulty.indexOf(value)
@@ -75,40 +69,44 @@ function toggleDifficulty(value: number) {
   else form.difficulty.push(value)
 }
 
-async function startMatch() {
+async function start() {
   if (starting.value) return
-  if (!form.username.trim() || !form.password) {
-    ui.warning('请填写对手的账号和密码')
-    return
-  }
-  if (form.username.trim().toLowerCase() === auth.user?.username.toLowerCase()) {
-    ui.warning('不能和自己 PK 哦')
-    return
+  if (accountMode.value) {
+    if (!form.opponentUsername.trim() || !form.opponentPassword) {
+      ui.warning('请填写玩家二的账号和密码')
+      return
+    }
+  } else {
+    const opponent = form.opponentNickname.trim()
+    if (opponent.length < 2) {
+      ui.warning('给玩家二取个名字吧')
+      return
+    }
   }
   starting.value = true
   try {
     sfx.start()
-    const data = await api.startFaceToFace({
-      opponentUsername: form.username.trim(),
-      opponentPassword: form.password,
+    const common = {
       rounds: form.rounds,
       workIds: form.workId ? [form.workId] : [],
       qtypes: form.qtype ? [form.qtype] : [],
       difficulty: form.difficulty,
-    })
+    }
+    const data = accountMode.value
+      ? await api.startFaceToFace({
+          ...common,
+          opponentUsername: form.opponentUsername.trim(),
+          opponentPassword: form.opponentPassword,
+        })
+      : await api.startFaceLocal({ ...common, opponentNickname: form.opponentNickname.trim() })
     guestToken.value = data.guestToken || ''
     state.value = data
-    phase.value = data.finished ? 'result' : 'playing'
-    result.value = null
-    selected.value = null
-    answerText.value = ''
-    form.password = ''
+    clearResults()
+    phase.value = data.status === 'finished' ? 'result' : 'playing'
     sessionStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({ matchId: data.matchId, guestToken: guestToken.value }),
     )
-    await nextTick()
-    inputEl.value?.focus()
   } catch (error) {
     ui.error(error instanceof Error ? error.message : '创建比赛失败')
   } finally {
@@ -116,196 +114,230 @@ async function startMatch() {
   }
 }
 
-async function submitAnswer() {
-  if (!question.value || !state.value || !canAnswer.value) return
-  if (question.value.mode === 'choice' && selected.value === null) {
-    ui.warning('先选一个答案吧')
+function sideOf(side: Side) {
+  return side === 'host' ? host.value : guest.value
+}
+
+function selectedOf(side: Side) {
+  return side === 'host' ? hostSelected : guestSelected
+}
+
+function textOf(side: Side) {
+  return side === 'host' ? hostText : guestText
+}
+
+async function submit(side: Side) {
+  const sideData = sideOf(side)
+  const question = sideData?.question
+  if (!question || !state.value || sideData.finished) return
+  if (side === 'host' ? hostLoading.value : guestLoading.value) return
+  const selected = selectedOf(side)
+  const text = textOf(side)
+  if (question.mode === 'choice' && selected.value === null) {
+    ui.warning(`请选手${side === 'host' ? '玩家一' : '玩家二'}先选一个答案`)
     return
   }
-  if (question.value.mode === 'input' && !answerText.value.trim()) {
-    ui.warning('先写下答案吧')
+  if (question.mode === 'input' && !text.value.trim()) {
+    ui.warning(`请选手${side === 'host' ? '玩家一' : '玩家二'}先写下答案`)
     return
   }
-  loading.value = true
+  if (side === 'host') {
+    hostLoading.value = true
+    hostRevealQuestion.value = question
+  } else {
+    guestLoading.value = true
+    guestRevealQuestion.value = question
+  }
   try {
     const data = await api.answerFaceToFace(state.value.matchId, {
-      guestToken: state.value.currentRole === 'guest' ? guestToken.value : '',
-      questionId: question.value.id,
-      index: question.value.mode === 'choice' ? selected.value : null,
-      text: question.value.mode === 'input' ? answerText.value.trim() : '',
+      guestToken: side === 'guest' ? guestToken.value : undefined,
+      questionId: question.id,
+      index: question.mode === 'choice' ? selected.value : null,
+      text: question.mode === 'input' ? text.value.trim() : '',
     })
-    result.value = data
-    if (state.value) {
-      state.value.hostScore = data.scores.host
-      state.value.guestScore = data.scores.guest
-      const p = state.value.players.find((item) => item.role === 'host')
-      const g = state.value.players.find((item) => item.role === 'guest')
-      if (p) p.score = data.scores.host
-      if (g) g.score = data.scores.guest
+    state.value = data
+    if (side === 'host') {
+      hostResult.value = data.reveal
+      hostSelected.value = null
+      hostText.value = ''
+    } else {
+      guestResult.value = data.reveal
+      guestSelected.value = null
+      guestText.value = ''
     }
-    if (data.correct) sfx.correct()
+    if (data.reveal.correct) sfx.correct()
     else sfx.wrong()
+    if (data.status === 'finished') sfx.win()
   } catch (error) {
-    ui.error(error instanceof Error ? error.message : '提交失败')
+    ui.error(error instanceof Error ? error.message : '提交失败，请再试一次')
   } finally {
-    loading.value = false
+    if (side === 'host') hostLoading.value = false
+    else guestLoading.value = false
   }
 }
 
-async function advance() {
-  if (!state.value || !result.value) return
-  loading.value = true
-  try {
-    const data = await api.nextFaceToFace(state.value.matchId)
-    state.value = data
-    result.value = null
-    selected.value = null
-    answerText.value = ''
-    if (data.finished) {
-      phase.value = 'result'
-      sessionStorage.removeItem(STORAGE_KEY)
-      sfx.win()
-    } else {
-      phase.value = 'playing'
-      await nextTick()
-      inputEl.value?.focus()
-    }
-  } catch (error) {
-    ui.error(error instanceof Error ? error.message : '继续失败')
-  } finally {
-    loading.value = false
+function next(side: Side) {
+  if (side === 'host') {
+    hostResult.value = null
+    hostRevealQuestion.value = null
+  } else {
+    guestResult.value = null
+    guestRevealQuestion.value = null
   }
+  sfx.click()
+}
+
+function clearResults() {
+  hostResult.value = null
+  guestResult.value = null
+  hostSelected.value = null
+  guestSelected.value = null
+  hostText.value = ''
+  guestText.value = ''
+}
+
+function showFinal() {
+  if (!finished.value) return
+  phase.value = 'result'
+  sessionStorage.removeItem(STORAGE_KEY)
 }
 
 function reset() {
   phase.value = 'setup'
   state.value = null
-  result.value = null
   guestToken.value = ''
-  selected.value = null
-  answerText.value = ''
-  form.password = ''
+  clearResults()
   sessionStorage.removeItem(STORAGE_KEY)
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
-    return
-  if (phase.value !== 'playing' || result.value) return
-  if (question.value?.mode !== 'choice') return
-  const idx = ['A', 'B', 'C', 'D'].indexOf(event.key.toUpperCase())
-  if (idx >= 0) {
-    selected.value = idx
-    sfx.click()
-  }
-  if (event.key === 'Enter') void submitAnswer()
+function choose(side: Side, index: number) {
+  if (side === 'host') hostSelected.value = index
+  else guestSelected.value = index
+  sfx.click()
 }
 
-function formatPlayerRole(role: string) {
-  return role === 'host' ? '房主' : '对手'
-}
-
-async function restoreSession() {
+async function restore() {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return
-    const saved = JSON.parse(raw) as { matchId: string; guestToken: string }
+    const saved = JSON.parse(raw) as { matchId: string; guestToken?: string }
     if (!saved.matchId) return
     const data = await api.getFaceToFace(saved.matchId)
     guestToken.value = saved.guestToken || ''
     state.value = data
-    phase.value = data.finished ? 'result' : 'playing'
-    if (data.answered && data.lastAnswer) {
-      result.value = {
-        correct: data.lastAnswer.correct,
-        correctIndex: data.lastAnswer.correctIndex,
-        correctText: data.lastAnswer.correctText,
-        selectedText: data.lastAnswer.selectedText,
-        points: data.lastAnswer.points,
-        explanation: data.lastAnswer.explanation,
-        nextUserId: data.nextUserId || 0,
-        scores: { host: data.hostScore, guest: data.guestScore },
-      }
-    }
+    phase.value = data.status === 'finished' ? 'result' : 'playing'
   } catch {
     sessionStorage.removeItem(STORAGE_KEY)
   }
 }
 
 onMounted(async () => {
-  window.addEventListener('keydown', onKeydown)
   const [workData, typeData] = await Promise.all([
     api.works({ pageSize: 100 }).catch(() => ({ items: [] as Work[] })),
     api.questionTypes().catch(() => ({ items: [] as string[] })),
   ])
   works.value = workData.items
   qtypes.value = typeData.items
-  await restoreSession()
+  await restore()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div class="page face-page">
-    <div class="container">
-      <header class="face-head">
-        <div>
-          <span class="eyebrow">面对面 PK</span>
-          <h1>两个人，一台设备，<span>轮流答题</span></h1>
-          <p>各自登录自己的账号，答对得分，最后看谁更会语文。</p>
-        </div>
-        <div class="face-mode-note">不用等房间，面对面就能玩</div>
-      </header>
+  <div class="face-page">
+    <header class="face-topbar">
+      <RouterLink to="/" class="face-brand">
+        <span class="brand-mark">语</span>
+        <span>面对面 PK</span>
+      </RouterLink>
+      <div v-if="phase === 'playing' && state" class="top-score">
+        <span class="top-player host">{{ host?.nickname }}</span>
+        <b>{{ host?.score || 0 }}</b>
+        <i>:</i>
+        <b>{{ guest?.score || 0 }}</b>
+        <span class="top-player guest">{{ guest?.nickname }}</span>
+      </div>
+      <div class="top-actions">
+        <span v-if="auth.isGuest" class="top-guest">访客模式 · 不保存</span>
+        <RouterLink v-if="auth.isGuest" to="/login" class="top-login">登录</RouterLink>
+        <button v-if="phase !== 'setup'" type="button" class="top-exit" @click="reset">
+          结束本局
+        </button>
+      </div>
+    </header>
 
-      <section v-if="phase === 'setup'" class="face-setup panel">
-        <div class="setup-cols">
-          <div class="host-side">
-            <span class="eyebrow">玩家 1</span>
-            <div class="host-card">
+    <main class="face-main">
+      <section v-if="phase === 'setup'" class="setup-screen">
+        <div class="setup-intro">
+          <span class="setup-kicker">课堂对战</span>
+          <h1>面对面 PK</h1>
+          <p>一块大屏，两位玩家，左右同时答题。不用登录，坐下就能玩。</p>
+        </div>
+
+        <div v-if="auth.isMember" class="account-switch">
+          <button type="button" :class="{ active: !accountMode }" @click="accountMode = false">
+            访客对战
+          </button>
+          <button type="button" :class="{ active: accountMode }" @click="accountMode = true">
+            账号对战
+          </button>
+          <span>{{ accountMode ? '双方账号都计入排行榜' : '无需登录，不保存战绩' }}</span>
+        </div>
+
+        <div class="setup-grid">
+          <div class="player-setup host-setup">
+            <span class="setup-label">玩家一</span>
+            <div class="setup-player-row">
               <PlayerAvatar
                 :id="auth.user?.id"
                 :nickname="auth.user?.nickname"
-                :size="52"
+                :size="54"
                 :ring="false"
               />
               <div>
-                <strong>{{ auth.user?.nickname }}</strong>
-                <small>@{{ auth.user?.username }} · 已登录</small>
+                <strong>{{ auth.user?.nickname || '玩家一' }}</strong>
+                <small>当前设备账号</small>
               </div>
-              <span class="ready-tag">就位</span>
             </div>
-            <p class="host-hint">你现在是房主，把下面的账号交给坐在对面的朋友登录。</p>
           </div>
 
-          <div class="divider-text"><span>VS</span></div>
+          <div class="vs-badge">VS</div>
 
-          <div class="guest-side">
-            <span class="eyebrow">玩家 2</span>
-            <div class="field">
-              <label for="opponent">对手账号</label>
-              <input
-                id="opponent"
-                v-model="form.username"
-                autocomplete="off"
-                placeholder="输入对手的用户名"
-              />
-            </div>
-            <div class="field">
-              <label for="opponent-password">对手密码</label>
-              <div class="password-wrap">
-                <input
-                  id="opponent-password"
-                  v-model="form.password"
-                  :type="showPassword ? 'text' : 'password'"
-                  autocomplete="off"
-                  placeholder="只用于本次身份验证"
-                />
-                <button type="button" @click="showPassword = !showPassword">
-                  {{ showPassword ? '隐藏' : '显示' }}
-                </button>
+          <div class="player-setup guest-setup">
+            <span class="setup-label">玩家二</span>
+            <template v-if="!accountMode">
+              <div class="setup-player-row">
+                <div class="guest-avatar">二</div>
+                <div class="guest-name-field">
+                  <input
+                    v-model="form.opponentNickname"
+                    maxlength="24"
+                    placeholder="玩家二的名字"
+                    aria-label="玩家二名字"
+                  />
+                  <small>无需登录，直接加入</small>
+                </div>
               </div>
-              <span class="hint">密码不会保存在浏览器里。</span>
-            </div>
+            </template>
+            <template v-else>
+              <div class="account-fields">
+                <input
+                  v-model="form.opponentUsername"
+                  autocomplete="off"
+                  placeholder="对手用户名"
+                />
+                <div class="account-password">
+                  <input
+                    v-model="form.opponentPassword"
+                    :type="showPassword ? 'text' : 'password'"
+                    autocomplete="off"
+                    placeholder="对手密码"
+                  />
+                  <button type="button" @click="showPassword = !showPassword">
+                    {{ showPassword ? '隐藏' : '显示' }}
+                  </button>
+                </div>
+              </div>
+            </template>
           </div>
         </div>
 
@@ -323,10 +355,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 {{ n }}
               </button>
             </div>
-            <span class="hint">共 {{ form.rounds * 2 }} 题，轮流作答</span>
           </div>
           <div class="field">
-            <label>篇目范围</label>
+            <label>篇目</label>
             <select v-model.number="form.workId">
               <option :value="0">全部题库</option>
               <option v-for="work in works" :key="work.id" :value="work.id">
@@ -357,164 +388,274 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
 
-        <div class="setup-foot">
-          <p>每道题只由当前玩家作答，不能偷看对方题目。比赛结果会计入排行榜。</p>
-          <button type="button" class="btn btn-lg" :disabled="starting" @click="startMatch">
-            <span v-if="starting" class="spinner" />
-            {{ starting ? '正在准备…' : '开始 PK' }}
-          </button>
+        <button type="button" class="start-duel" :disabled="starting" @click="start">
+          <span v-if="starting" class="spinner" />
+          {{ starting ? '正在发牌…' : '开始 PK' }}
+          <i>→</i>
+        </button>
+
+        <button type="button" class="rules-toggle" @click="showRules = !showRules">
+          {{ showRules ? '收起规则' : '怎么玩？' }}
+        </button>
+        <div v-if="showRules" class="rules-card">
+          两位玩家各自拿到一组题目，在同一块屏幕上同时作答。答对得分，答错不扣分，全部答完后按总分决出胜负。
+          面对面模式不计入排行榜。
         </div>
       </section>
 
-      <template v-else-if="phase === 'playing' && state && question">
-        <div class="face-progress">
-          <button type="button" class="back-text" @click="reset">← 结束这局</button>
-          <div class="progress-line"><i :style="{ width: `${progress}%` }" /></div>
-          <span>第 {{ state.index }} / {{ state.total }} 题</span>
-        </div>
-
-        <div class="face-board">
-          <div
-            v-for="p in state.players"
-            :key="p.userId"
-            class="face-player"
-            :class="{ active: p.role === state.currentRole, winner: p.won }"
-          >
-            <PlayerAvatar
-              :id="p.userId"
-              :nickname="p.nickname"
-              :avatar="p.avatar"
-              :size="42"
-              :ring="false"
-            />
-            <div>
-              <strong>{{ p.nickname }}</strong>
-              <small>{{ formatPlayerRole(p.role) }} · 答对 {{ p.correctCount }} 题</small>
-            </div>
-            <b>{{ p.score }}</b>
-          </div>
-        </div>
-
-        <div v-if="!result" class="turn-banner">
-          <span class="turn-dot" />
-          轮到 <strong>{{ currentPlayer?.nickname }}</strong> 作答
-          <span>其他玩家请先不要偷看～</span>
-        </div>
-
-        <div v-else class="turn-banner answered">
-          <span class="turn-dot" />
-          {{ result.correct ? '答对啦！' : '答错了' }} +{{ result.points }} 分
-          <span>{{ handoffText }}</span>
-        </div>
-
-        <article class="face-card panel">
-          <div class="p-meta">
-            <span class="p-type">{{ question.qtype }}</span>
-            <span class="p-work">{{ question.workTitle }}</span>
-            <span class="p-mode">{{ question.mode === 'input' ? '输入题' : '选择题' }}</span>
-          </div>
-          <h2>{{ question.question }}</h2>
-
-          <div v-if="!result" class="p-options">
-            <template v-if="question.mode === 'choice'">
-              <button
-                v-for="(option, i) in question.options"
-                :key="i"
-                type="button"
-                class="p-option"
-                :class="{ selected: selected === i }"
-                :disabled="!canAnswer"
-                @click="selected = i"
-              >
-                <span>{{ String.fromCharCode(65 + i) }}</span>
-                <b>{{ option }}</b>
-              </button>
-            </template>
-            <form v-else class="p-input" @submit.prevent="submitAnswer">
-              <input
-                ref="inputEl"
-                v-model="answerText"
-                maxlength="120"
-                placeholder="写下你的答案"
-              />
-              <button type="submit" class="btn" :disabled="!canAnswer">提交</button>
-            </form>
-            <button
-              v-if="question.mode === 'choice'"
-              type="button"
-              class="btn p-submit"
-              :disabled="loading || selected === null"
-              @click="submitAnswer"
-            >
-              {{ loading ? '正在判分…' : '提交答案' }}
-            </button>
-          </div>
-
-          <div v-else class="p-result">
-            <div class="p-result-head">
-              <span :class="['verdict', result.correct ? 'good' : 'bad']">{{
-                result.correct ? '答对了' : '答错了'
-              }}</span>
-              <b>+{{ result.points }} 分</b>
-              <span class="p-next-hint">{{ handoffText }}</span>
-            </div>
-            <div v-if="question.mode === 'choice'" class="p-options reveal">
-              <div
-                v-for="(option, i) in question.options"
-                :key="i"
-                class="p-option"
-                :class="{
-                  correct: i === result.correctIndex,
-                  wrong: i === selected && i !== result.correctIndex,
-                  dimmed: i !== result.correctIndex && i !== selected,
+      <section v-else-if="phase === 'playing' && state" class="duel-screen">
+        <div class="duel-grid">
+          <!-- 玩家一 -->
+          <section class="duel-side side-host" :class="{ done: host?.finished && !hostResult }">
+            <header class="side-head">
+              <div class="side-id">
+                <PlayerAvatar
+                  :id="host?.userId"
+                  :nickname="host?.nickname"
+                  :avatar="host?.avatar"
+                  :size="44"
+                  :ring="false"
+                />
+                <div>
+                  <span class="side-role">玩家一</span>
+                  <strong>{{ host?.nickname }}</strong>
+                </div>
+              </div>
+              <div class="side-score">
+                <b>{{ host?.score || 0 }}</b
+                ><small>分</small>
+              </div>
+            </header>
+            <div class="side-progress">
+              <i
+                :style="{
+                  width: `${((host?.answeredCount || 0) / Math.max(1, host?.total || 1)) * 100}%`,
                 }"
-              >
-                <span>{{ String.fromCharCode(65 + i) }}</span>
-                <b>{{ option }}</b>
-                <em v-if="i === result.correctIndex">正确答案</em>
-                <em v-else-if="i === selected">你的选择</em>
-              </div>
+              />
             </div>
-            <div v-else class="p-answer-compare">
-              <div>
-                <small>参考答案</small><strong>{{ result.correctText }}</strong>
-              </div>
-              <div>
-                <small>你的答案</small
-                ><span :class="result.correct ? 'good-text' : 'bad-text'">{{
-                  result.selectedText
-                }}</span>
-              </div>
-            </div>
-            <div class="p-explanation">
-              <span>解析</span>
-              <p>{{ result.explanation || '暂无解析，结合课本再理解一下。' }}</p>
-            </div>
-            <button type="button" class="btn p-next" @click="advance">
-              {{ state.index >= state.total ? '看看结果' : handoffText }} →
-            </button>
-          </div>
-        </article>
-      </template>
 
-      <section v-else-if="phase === 'result' && state" class="face-result panel">
-        <span class="eyebrow">本局结果</span>
-        <h2>{{ isDraw ? '平局，实力相当！' : `${winner?.nickname} 赢啦！` }}</h2>
-        <p>面对面 PK · 共 {{ state.total }} 题，轮流作答</p>
-        <div class="face-result-scores">
-          <div v-for="p in state.standings" :key="p.userId" :class="{ won: p.rank === 1 }">
+            <div v-if="hostResult" class="side-reveal">
+              <span
+                class="reveal-verdict"
+                :class="{ good: hostResult.correct, bad: !hostResult.correct }"
+              >
+                {{ hostResult.correct ? '答对啦！' : '答错了' }}
+              </span>
+              <strong v-if="hostResult.correct" class="reveal-points"
+                >+{{ hostResult.points }} 分</strong
+              >
+              <div v-if="hostRevealQuestion?.mode === 'choice'" class="reveal-options">
+                <div
+                  v-for="(option, i) in hostRevealQuestion.options"
+                  :key="i"
+                  class="reveal-option"
+                  :class="{
+                    correct: i === hostResult.correctIndex,
+                    dimmed: i !== hostResult.correctIndex,
+                  }"
+                >
+                  <span>{{ String.fromCharCode(65 + i) }}</span
+                  >{{ option }}
+                </div>
+              </div>
+              <div v-else class="reveal-answer">
+                正确答案：<b>{{ hostResult.correctText }}</b>
+              </div>
+              <div class="reveal-explain">
+                <span>解析</span>
+                <p>{{ hostResult.explanation || '结合课本再理解一下。' }}</p>
+              </div>
+              <button type="button" class="side-next" @click="next('host')">下一题 →</button>
+            </div>
+
+            <template v-else-if="host?.question">
+              <div class="side-question-body">
+                <div class="q-meta">
+                  <span>{{ host.question.qtype }}</span>
+                  <span>{{ host.question.workTitle }}</span>
+                  <span class="q-mode">{{
+                    host.question.mode === 'input' ? '输入题' : '选择题'
+                  }}</span>
+                </div>
+                <h2 class="q-title">{{ host.question.question }}</h2>
+                <div v-if="host.question.mode === 'choice'" class="options">
+                  <button
+                    v-for="(option, i) in host.question.options"
+                    :key="i"
+                    type="button"
+                    class="option"
+                    :class="{ selected: hostSelected === i }"
+                    @click="choose('host', i)"
+                  >
+                    <span>{{ String.fromCharCode(65 + i) }}</span
+                    ><b>{{ option }}</b>
+                  </button>
+                </div>
+                <form v-else class="input-answer" @submit.prevent="submit('host')">
+                  <input v-model="hostText" maxlength="120" placeholder="写下答案" />
+                  <button type="submit" :disabled="hostLoading">提交</button>
+                </form>
+                <button
+                  v-if="host.question.mode === 'choice'"
+                  type="button"
+                  class="submit-answer"
+                  :disabled="hostLoading || hostSelected === null"
+                  @click="submit('host')"
+                >
+                  {{ hostLoading ? '判分中…' : '提交答案' }}
+                </button>
+              </div>
+              <p class="side-hint">玩家一作答区 · 答对自动加分</p>
+            </template>
+
+            <div v-else class="side-complete">
+              <span class="complete-mark">✓</span>
+              <strong>{{ host?.nickname }} 已全部答完</strong>
+              <p>{{ finished ? '双方都完成了，看看结果吧' : '等玩家二完成后一起结算' }}</p>
+              <button v-if="finished" type="button" class="side-next" @click="showFinal">
+                查看结果 →
+              </button>
+            </div>
+          </section>
+
+          <!-- 玩家二 -->
+          <section class="duel-side side-guest" :class="{ done: guest?.finished && !guestResult }">
+            <header class="side-head">
+              <div class="side-id">
+                <PlayerAvatar
+                  :id="guest?.userId"
+                  :nickname="guest?.nickname"
+                  :avatar="guest?.avatar"
+                  :size="44"
+                  :ring="false"
+                />
+                <div>
+                  <span class="side-role guest">玩家二</span>
+                  <strong>{{ guest?.nickname }}</strong>
+                </div>
+              </div>
+              <div class="side-score">
+                <b>{{ guest?.score || 0 }}</b
+                ><small>分</small>
+              </div>
+            </header>
+            <div class="side-progress guest">
+              <i
+                :style="{
+                  width: `${((guest?.answeredCount || 0) / Math.max(1, guest?.total || 1)) * 100}%`,
+                }"
+              />
+            </div>
+
+            <div v-if="guestResult" class="side-reveal">
+              <span
+                class="reveal-verdict"
+                :class="{ good: guestResult.correct, bad: !guestResult.correct }"
+              >
+                {{ guestResult.correct ? '答对啦！' : '答错了' }}
+              </span>
+              <strong v-if="guestResult.correct" class="reveal-points guest"
+                >+{{ guestResult.points }} 分</strong
+              >
+              <div v-if="guestRevealQuestion?.mode === 'choice'" class="reveal-options">
+                <div
+                  v-for="(option, i) in guestRevealQuestion.options"
+                  :key="i"
+                  class="reveal-option"
+                  :class="{
+                    correct: i === guestResult.correctIndex,
+                    dimmed: i !== guestResult.correctIndex,
+                  }"
+                >
+                  <span>{{ String.fromCharCode(65 + i) }}</span
+                  >{{ option }}
+                </div>
+              </div>
+              <div v-else class="reveal-answer">
+                正确答案：<b>{{ guestResult.correctText }}</b>
+              </div>
+              <div class="reveal-explain">
+                <span>解析</span>
+                <p>{{ guestResult.explanation || '结合课本再理解一下。' }}</p>
+              </div>
+              <button type="button" class="side-next guest" @click="next('guest')">下一题 →</button>
+            </div>
+
+            <template v-else-if="guest?.question">
+              <div class="side-question-body">
+                <div class="q-meta">
+                  <span>{{ guest.question.qtype }}</span>
+                  <span>{{ guest.question.workTitle }}</span>
+                  <span class="q-mode">{{
+                    guest.question.mode === 'input' ? '输入题' : '选择题'
+                  }}</span>
+                </div>
+                <h2 class="q-title">{{ guest.question.question }}</h2>
+                <div v-if="guest.question.mode === 'choice'" class="options">
+                  <button
+                    v-for="(option, i) in guest.question.options"
+                    :key="i"
+                    type="button"
+                    class="option guest"
+                    :class="{ selected: guestSelected === i }"
+                    @click="choose('guest', i)"
+                  >
+                    <span>{{ String.fromCharCode(65 + i) }}</span
+                    ><b>{{ option }}</b>
+                  </button>
+                </div>
+                <form v-else class="input-answer guest" @submit.prevent="submit('guest')">
+                  <input v-model="guestText" maxlength="120" placeholder="写下答案" />
+                  <button type="submit" :disabled="guestLoading">提交</button>
+                </form>
+                <button
+                  v-if="guest.question.mode === 'choice'"
+                  type="button"
+                  class="submit-answer guest"
+                  :disabled="guestLoading || guestSelected === null"
+                  @click="submit('guest')"
+                >
+                  {{ guestLoading ? '判分中…' : '提交答案' }}
+                </button>
+              </div>
+              <p class="side-hint guest">玩家二作答区 · 同时答题</p>
+            </template>
+
+            <div v-else class="side-complete">
+              <span class="complete-mark guest">✓</span>
+              <strong>{{ guest?.nickname }} 已全部答完</strong>
+              <p>{{ finished ? '双方都完成了，看看结果吧' : '等玩家一完成后一起结算' }}</p>
+              <button v-if="finished" type="button" class="side-next guest" @click="showFinal">
+                查看结果 →
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div v-if="finished" class="finish-bar">
+          <span>双方都答完啦</span>
+          <button type="button" @click="showFinal">查看最终结果 →</button>
+        </div>
+      </section>
+
+      <section v-else-if="phase === 'result' && state" class="result-screen">
+        <span class="result-kicker">本局结果</span>
+        <h1>{{ isDraw ? '势均力敌，平局！' : `${winner?.nickname} 赢啦！` }}</h1>
+        <p>本局 {{ state.total }} 题 · 左右同时答题</p>
+        <div class="result-duel">
+          <div v-for="p in state.standings" :key="p.userId" :class="{ winner: p.rank === 1 }">
             <PlayerAvatar
               :id="p.userId"
               :nickname="p.nickname"
               :avatar="p.avatar"
-              :size="50"
+              :size="64"
               :ring="false"
             />
+            <span class="result-role">{{ p.role === 'host' ? '玩家一' : '玩家二' }}</span>
             <strong>{{ p.nickname }}</strong>
             <b>{{ p.score }}<small> 分</small></b>
-            <span>答对 {{ p.correctCount }} 题</span>
-            <em v-if="p.rank === 1">第 1 名</em>
-            <em v-else>第 2 名</em>
+            <em>答对 {{ p.correctCount }} 题</em>
+            <i v-if="p.rank === 1">胜</i>
           </div>
         </div>
         <div class="result-actions">
@@ -522,145 +663,301 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <button type="button" class="btn" @click="reset">再来一局</button>
         </div>
       </section>
-    </div>
+    </main>
   </div>
 </template>
 
 <style scoped>
 .face-page {
   min-height: 100vh;
+  background:
+    radial-gradient(900px 460px at 10% 0%, rgba(32, 189, 149, 0.1), transparent 65%),
+    radial-gradient(900px 460px at 90% 100%, rgba(255, 158, 110, 0.09), transparent 65%), #f7fbf8;
 }
 
-.face-head {
+.face-topbar {
+  height: 62px;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.2rem 0 1.6rem;
+  padding: 0 clamp(1rem, 3vw, 2.4rem);
+  border-bottom: 1px solid rgba(26, 67, 47, 0.09);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px);
 }
 
-.face-head h1 {
-  margin: 0.45rem 0 0.5rem;
-  font-size: clamp(1.9rem, 4vw, 2.9rem);
+.face-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #1f3d31;
+  font-size: 0.84rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
 }
 
-.face-head h1 span {
-  color: var(--gold);
+.brand-mark {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #fff;
+  background: linear-gradient(135deg, #20bd95, #0b9474);
+  font-size: 0.78rem;
 }
 
-.face-head p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
+.top-score {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.7rem;
+  color: #71857a;
 }
 
-.face-mode-note {
-  color: var(--muted);
-  font-size: 0.64rem;
+.top-score b {
+  font-size: 1.25rem;
+  color: #0b9474;
+}
+
+.top-score i {
+  font-style: normal;
+  color: #b7c6bd;
+}
+
+.top-player {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.face-setup {
-  max-width: 880px;
-  margin: 1rem auto 3rem;
-  padding: clamp(1.3rem, 4vw, 2.2rem);
+.top-player.guest {
+  color: #b06a43;
 }
 
-.setup-cols {
-  display: grid;
-  grid-template-columns: 1fr 46px 1fr;
-  align-items: start;
-  gap: 1rem;
-}
-
-.host-card {
+.top-actions {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  margin-top: 0.8rem;
-  padding: 0.8rem;
-  border-radius: 13px;
-  background: #eefbf5;
-  border: 1px solid rgba(18, 163, 124, 0.16);
+  gap: 0.55rem;
 }
 
-.host-card > div {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.host-card strong {
-  font-size: 0.82rem;
-}
-
-.host-card small {
-  margin-top: 0.15rem;
-  color: var(--muted);
+.top-guest {
+  color: #a3895c;
   font-size: 0.6rem;
 }
 
-.ready-tag {
-  padding: 0.2rem 0.5rem;
-  border-radius: 999px;
-  background: #d9f6e9;
-  color: #087f63;
-  font-size: 0.56rem;
+.top-login,
+.top-exit {
+  color: #0f9d79;
+  font-size: 0.64rem;
   font-weight: 700;
 }
 
-.host-hint {
-  margin: 0.6rem 0 0;
-  color: var(--muted);
-  font-size: 0.64rem;
-  line-height: 1.7;
+.top-exit {
+  color: #728078;
 }
 
-.divider-text {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  padding-top: 3rem;
+.face-main {
+  min-height: calc(100vh - 62px);
 }
 
-.divider-text span {
-  width: 36px;
-  height: 36px;
+.setup-screen {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: clamp(2rem, 6vh, 4.5rem) clamp(1.1rem, 4vw, 2rem) 3rem;
+}
+
+.setup-intro {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.setup-kicker,
+.result-kicker {
+  color: #8da79b;
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.setup-intro h1 {
+  margin: 0.6rem 0 0.5rem;
+  font-size: clamp(2.3rem, 5vw, 4rem);
+  letter-spacing: -0.04em;
+  color: #173b2e;
+}
+
+.setup-intro p {
+  margin: 0;
+  color: #7f9589;
+  font-size: 0.82rem;
+}
+
+.account-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: fit-content;
+  margin: 0 auto 1rem;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 67, 47, 0.1);
+  background: #fff;
+}
+
+.account-switch button {
+  padding: 0.38rem 0.7rem;
+  border-radius: 999px;
+  color: #8a9e92;
+  font-size: 0.62rem;
+}
+
+.account-switch button.active {
+  background: #173b2e;
+  color: #fff;
+  font-weight: 700;
+}
+
+.account-switch span {
+  padding: 0 0.45rem;
+  color: #a3b3a9;
+  font-size: 0.56rem;
+}
+
+.account-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.account-fields input {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(196, 120, 72, 0.2);
+  border-radius: 8px;
+  background: #fff;
+  color: #6d4a33;
+  font-size: 0.72rem;
+}
+
+.account-password {
+  position: relative;
+}
+
+.account-password input {
+  padding-right: 3rem;
+}
+
+.account-password button {
+  position: absolute;
+  right: 0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #b08a70;
+  font-size: 0.56rem;
+}
+
+.setup-grid {
+  display: grid;
+  grid-template-columns: 1fr 54px 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+
+.player-setup {
+  padding: 1.1rem;
+  border: 1px solid rgba(26, 67, 47, 0.1);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 14px 36px rgba(42, 78, 59, 0.06);
+}
+
+.guest-setup {
+  background: #fffaf5;
+  border-color: rgba(218, 142, 93, 0.18);
+}
+
+.setup-label {
+  display: block;
+  color: #9aada2;
+  font-size: 0.56rem;
+  font-weight: 700;
+  margin-bottom: 0.7rem;
+}
+
+.setup-player-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.setup-player-row > div:not(.guest-avatar) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.setup-player-row strong {
+  font-size: 0.95rem;
+  color: #24483a;
+}
+
+.setup-player-row small {
+  color: #9aada2;
+  font-size: 0.6rem;
+}
+
+.guest-avatar {
+  width: 54px;
+  height: 54px;
+  flex: none;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: #fff3e8;
-  color: #d8753f;
-  font-size: 0.64rem;
+  border-radius: 15px;
+  background: #ffeedf;
+  color: #c37645;
+  font-size: 1rem;
   font-weight: 800;
 }
 
-.password-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
+.guest-name-field {
+  flex: 1;
 }
 
-.password-wrap input {
-  padding-right: 3.2rem;
+.guest-name-field input {
+  width: 100%;
+  padding: 0.45rem 0;
+  border: 0;
+  border-bottom: 1px solid rgba(196, 120, 72, 0.25);
+  background: transparent;
+  color: #6d4a33;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
-.password-wrap button {
-  position: absolute;
-  right: 0.8rem;
-  color: var(--muted);
-  font-size: 0.6rem;
+.vs-badge {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #173b2e;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
 }
 
 .setup-options {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 1rem;
-  margin-top: 1.5rem;
-  padding-top: 1.3rem;
-  border-top: 1px solid var(--border);
+  margin-top: 1.4rem;
+  padding: 1.2rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(26, 67, 47, 0.09);
 }
 
 .segmented {
@@ -668,22 +965,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   gap: 3px;
   width: fit-content;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(26, 67, 47, 0.1);
   border-radius: 999px;
-  background: #f4f9f6;
+  background: #f2f8f4;
 }
 
 .segmented button {
   width: 30px;
   height: 27px;
   border-radius: 999px;
-  color: var(--muted);
-  font-size: 0.67rem;
+  color: #82978c;
+  font-size: 0.68rem;
 }
 
 .segmented button.active {
   color: #fff;
-  background: linear-gradient(135deg, #20bd95, #0b9474);
+  background: #0f9d79;
   font-weight: 700;
 }
 
@@ -696,528 +993,750 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .choice-chips button {
   padding: 0.45rem 0.68rem;
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(26, 67, 47, 0.1);
   background: #fff;
-  color: var(--muted);
+  color: #82978c;
   font-size: 0.64rem;
 }
 
 .choice-chips button.active {
   color: #087f63;
-  border-color: rgba(18, 163, 124, 0.34);
+  border-color: rgba(18, 163, 124, 0.32);
   background: #eaf9f2;
   font-weight: 700;
 }
 
-.setup-foot {
+.start-duel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  width: min(360px, 100%);
+  margin: 1.6rem auto 0;
+  padding: 0.95rem 1.2rem;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #20bd95, #0b9474);
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 800;
+  box-shadow: 0 14px 30px rgba(15, 157, 121, 0.24);
+}
+
+.start-duel i {
+  font-style: normal;
+}
+
+.rules-toggle {
+  display: block;
+  margin: 0.8rem auto 0;
+  color: #8a9e92;
+  font-size: 0.62rem;
+}
+
+.rules-card {
+  max-width: 620px;
+  margin: 0.7rem auto 0;
+  padding: 0.8rem 1rem;
+  border-radius: 11px;
+  background: #fff;
+  color: #7f9589;
+  font-size: 0.68rem;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* 双栏答题 */
+.duel-screen {
+  padding: clamp(0.8rem, 1.8vw, 1.4rem);
+}
+
+.duel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(0.8rem, 1.4vw, 1.2rem);
+  max-width: 1900px;
+  margin: 0 auto;
+}
+
+.duel-side {
+  min-height: calc(100vh - 110px);
+  display: flex;
+  flex-direction: column;
+  padding: clamp(1rem, 2vw, 1.6rem);
+  border-radius: 20px;
+  border: 1px solid rgba(26, 67, 47, 0.1);
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(42, 78, 59, 0.06);
+}
+
+.side-host {
+  border-top: 4px solid #20bd95;
+}
+
+.side-guest {
+  border-top: 4px solid #ef9a68;
+}
+
+.side-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1.6rem;
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--border);
+  gap: 0.8rem;
 }
 
-.setup-foot p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.64rem;
-}
-
-.face-progress {
+.side-id {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0 0.2rem 0.75rem;
-  color: var(--muted);
-  font-size: 0.64rem;
+  gap: 0.65rem;
+  min-width: 0;
 }
 
-.back-text {
-  color: var(--muted);
-  font-size: 0.63rem;
+.side-id > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side-role {
+  color: #91a69a;
+  font-size: 0.55rem;
+  font-weight: 700;
+}
+
+.side-role.guest {
+  color: #c08a67;
+}
+
+.side-id strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: clamp(0.9rem, 1.4vw, 1.15rem);
+  color: #1f3d31;
 }
 
-.progress-line {
-  flex: 1;
+.side-score {
+  flex: none;
+  color: #0b9474;
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.side-score small {
+  font-size: 0.58rem;
+  font-weight: 400;
+  color: #8da79b;
+  margin-left: 0.15rem;
+}
+
+.side-guest .side-score {
+  color: #c37645;
+}
+
+.side-progress {
   height: 3px;
+  margin: 0.8rem 0 1.1rem;
   border-radius: 99px;
-  background: #e4eee7;
+  background: #eef5f0;
   overflow: hidden;
 }
 
-.progress-line i {
+.side-progress i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #7fe1c3, #0f9d79);
-  transition: width 0.3s;
+  background: #20bd95;
+  transition: width 0.25s;
 }
 
-.face-board {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.7rem;
-  margin-bottom: 0.75rem;
+.side-progress.guest i {
+  background: #ef9a68;
 }
 
-.face-player {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.7);
-  transition: all 0.2s;
-}
-
-.face-player.active {
-  border-color: rgba(18, 163, 124, 0.4);
-  background: #eefbf5;
-  box-shadow: 0 7px 20px rgba(35, 80, 55, 0.07);
-}
-
-.face-player > div {
+.side-question-body {
   flex: 1;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  min-height: 0;
 }
 
-.face-player strong {
-  font-size: 0.76rem;
-}
-
-.face-player small {
-  margin-top: 0.12rem;
-  color: var(--muted);
-  font-size: 0.56rem;
-}
-
-.face-player > b {
-  color: #0b9474;
-  font-size: 1.05rem;
-}
-
-.turn-banner {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin-bottom: 0.75rem;
-  color: var(--text-soft);
-  font-size: 0.7rem;
-}
-
-.turn-banner strong {
-  color: #0f9d79;
-}
-
-.turn-banner > span:last-child {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.6rem;
-}
-
-.turn-banner.answered {
-  color: #4d6d5b;
-}
-
-.turn-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #20bd95;
-  box-shadow: 0 0 0 4px rgba(32, 189, 149, 0.12);
-}
-
-.face-card {
-  padding: clamp(1.2rem, 3vw, 2rem);
-}
-
-.p-meta {
+.q-meta {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-}
-
-.p-type {
-  padding: 0.22rem 0.52rem;
-  border-radius: 6px;
-  background: #eaf9f2;
-  color: #087f63;
-  font-size: 0.58rem;
-}
-
-.p-work,
-.p-mode {
-  color: var(--muted);
+  color: #8da79b;
   font-size: 0.6rem;
 }
 
-.p-mode {
+.q-meta > span:first-child {
+  padding: 0.2rem 0.48rem;
+  border-radius: 5px;
+  background: #eaf9f2;
+  color: #0f9d79;
+}
+
+.side-guest .q-meta > span:first-child {
+  background: #fff2e8;
+  color: #c37645;
+}
+
+.q-mode {
   margin-left: auto;
 }
 
-.face-card h2 {
-  margin: 1.2rem 0 1.5rem;
-  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
-  line-height: 1.7;
+.q-title {
+  margin: clamp(0.8rem, 2vh, 1.3rem) 0 clamp(1rem, 2.5vh, 1.6rem);
+  color: #1c3a2d;
+  font-size: clamp(1.1rem, 2.2vw, 1.75rem);
+  line-height: 1.6;
   font-weight: 700;
 }
 
-.p-options {
+.options {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: clamp(0.45rem, 1vh, 0.65rem);
 }
 
-.p-option {
+.option {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.65rem;
   width: 100%;
-  padding: 0.82rem 0.9rem;
+  padding: clamp(0.65rem, 1.5vh, 0.95rem) 0.85rem;
   border: 1px solid rgba(26, 67, 47, 0.12);
   border-radius: 11px;
   background: #fbfdfb;
   text-align: left;
-  color: var(--text-soft);
+  color: #3d5b4d;
   transition: all 0.18s;
 }
 
-.p-option > span {
+.option:hover {
+  border-color: rgba(18, 163, 124, 0.3);
+  background: #f6fcf8;
+}
+
+.option > span {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 27px;
+  height: 27px;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: #f1f8f4;
+  background: #f0f8f3;
   color: #0f9d79;
-  font-weight: 800;
   font-size: 0.7rem;
+  font-weight: 800;
 }
 
-.p-option > b {
+.option > b {
   flex: 1;
-  font-size: 0.8rem;
+  font-size: clamp(0.75rem, 1.25vw, 0.9rem);
   font-weight: 500;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
-.p-option:hover:not(.dimmed) {
-  border-color: rgba(18, 163, 124, 0.35);
-  background: #f4fcf7;
-}
-
-.p-option.selected {
-  border-color: rgba(18, 163, 124, 0.5);
+.option.selected {
+  border-color: rgba(18, 163, 124, 0.45);
   background: #eaf9f2;
 }
 
-.p-option.correct {
-  border-color: rgba(18, 163, 124, 0.5);
-  background: #eafaf2;
+.option.guest > span {
+  color: #c37645;
+  background: #fff5ed;
 }
 
-.p-option.wrong {
-  border-color: rgba(226, 107, 91, 0.45);
-  background: #fff1ed;
-  color: #9c3d2b;
+.option.guest.selected {
+  border-color: rgba(218, 142, 93, 0.4);
+  background: #fff5ed;
 }
 
-.p-option.dimmed {
-  opacity: 0.55;
-}
-
-.p-option em {
-  font-style: normal;
-  color: #0f9d79;
-  font-size: 0.54rem;
-}
-
-.p-option.wrong em {
-  color: #c84a31;
-}
-
-.p-input {
-  display: flex;
-  gap: 0.6rem;
-}
-
-.p-input input {
-  flex: 1;
-  background: #f8fbf9;
-}
-
-.p-submit {
-  margin-top: 0.35rem;
-  align-self: flex-end;
-}
-
-.p-result {
-  animation: fade-in 0.22s ease;
-}
-
-.p-result-head {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 0.9rem;
-}
-
-.p-result-head b {
-  color: #0f9d79;
-  font-size: 0.85rem;
-}
-
-.p-next-hint {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.58rem;
-}
-
-.verdict {
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.66rem;
+.submit-answer,
+.side-next {
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.78rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #20bd95, #0b9474);
+  color: #fff;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
-.verdict.good {
+.submit-answer:disabled {
+  opacity: 0.45;
+}
+
+.submit-answer.guest,
+.side-next.guest {
+  background: linear-gradient(135deg, #f0a476, #d67d4e);
+}
+
+.input-answer {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.input-answer input {
+  flex: 1;
+  padding: 0.75rem;
+  border: 1px solid rgba(26, 67, 47, 0.12);
+  border-radius: 10px;
+  background: #fbfdfb;
+  font-size: 0.8rem;
+}
+
+.input-answer button {
+  flex: none;
+  padding: 0 1rem;
+  border-radius: 10px;
+  background: #0f9d79;
+  color: #fff;
+  font-size: 0.72rem;
+}
+
+.input-answer.guest button {
+  background: #d67d4e;
+}
+
+.side-hint {
+  margin: auto 0 0;
+  padding-top: 1.2rem;
+  color: #a3b3a9;
+  font-size: 0.58rem;
+  text-align: center;
+}
+
+.side-hint.guest {
+  color: #c3a38d;
+}
+
+.side-reveal {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  animation: fade-in 0.2s ease;
+}
+
+.reveal-verdict {
+  align-self: flex-start;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.reveal-verdict.good {
   color: #087f63;
   background: #eaf9f2;
 }
 
-.verdict.bad {
+.reveal-verdict.bad {
   color: #c84a31;
   background: #fff0ec;
 }
 
-.p-answer-compare {
-  display: flex;
-  gap: 2rem;
-  padding: 0.85rem;
-  border-radius: 9px;
-  background: #f7fbf8;
-  border: 1px solid var(--border);
+.reveal-points {
+  margin-top: 0.4rem;
+  color: #0b9474;
+  font-size: 1.2rem;
 }
 
-.p-answer-compare div {
+.reveal-points.guest {
+  color: #c37645;
+}
+
+.reveal-options {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-}
-
-.p-answer-compare small {
-  color: var(--muted);
-  font-size: 0.56rem;
-}
-
-.p-answer-compare strong {
-  color: #0f9d79;
-  font-size: 0.88rem;
-}
-
-.p-answer-compare span {
-  font-size: 0.8rem;
-}
-
-.good-text {
-  color: #0f9d79;
-}
-
-.bad-text {
-  color: #c84a31;
-}
-
-.p-explanation {
-  margin-top: 0.8rem;
-  padding: 0.75rem;
-  border-radius: 9px;
-  background: #f7fbf8;
-  border: 1px solid rgba(18, 163, 124, 0.1);
-}
-
-.p-explanation > span {
-  display: inline-block;
-  padding: 0.12rem 0.4rem;
-  border-radius: 4px;
-  background: #eaf9f2;
-  color: #0f9d79;
-  font-size: 0.54rem;
-  font-weight: 700;
-}
-
-.p-explanation p {
-  margin: 0.4rem 0 0;
-  color: var(--text-soft);
-  font-size: 0.7rem;
-  line-height: 1.7;
-}
-
-.p-next {
-  width: 100%;
+  gap: 0.4rem;
   margin-top: 0.9rem;
 }
 
-.face-result {
-  max-width: 580px;
-  margin: 4rem auto;
-  padding: 2rem;
-  text-align: center;
+.reveal-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #f8fbf9;
+  color: #4d6759;
+  font-size: 0.72rem;
 }
 
-.face-result h2 {
-  margin: 0.55rem 0 0.35rem;
-  font-size: 1.9rem;
-}
-
-.face-result > p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.7rem;
-}
-
-.face-result-scores {
+.reveal-option > span {
+  width: 22px;
+  height: 22px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.8rem;
-  margin-top: 1.5rem;
+  place-items: center;
+  border-radius: 6px;
+  background: #eef6f1;
+  color: #0f9d79;
+  font-size: 0.6rem;
+  font-weight: 800;
 }
 
-.face-result-scores > div {
+.reveal-option.correct {
+  border-color: rgba(18, 163, 124, 0.35);
+  background: #eaf9f2;
+}
+
+.reveal-option.dimmed {
+  opacity: 0.52;
+}
+
+.reveal-answer {
+  margin-top: 0.8rem;
+  padding: 0.7rem;
+  border-radius: 8px;
+  background: #f6fbf8;
+  color: #6c8275;
+  font-size: 0.72rem;
+}
+
+.reveal-answer b {
+  color: #0f9d79;
+}
+
+.reveal-explain {
+  margin-top: 0.7rem;
+  padding: 0.7rem;
+  border-radius: 8px;
+  background: #f8fbf9;
+}
+
+.reveal-explain > span {
+  color: #0f9d79;
+  font-size: 0.55rem;
+  font-weight: 800;
+}
+
+.reveal-explain p {
+  margin: 0.25rem 0 0;
+  color: #6c8275;
+  font-size: 0.68rem;
+  line-height: 1.65;
+}
+
+.side-complete {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.28rem;
-  padding: 1rem 0.7rem;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: #f9fcf9;
+  justify-content: center;
+  gap: 0.4rem;
+  text-align: center;
 }
 
-.face-result-scores > div.won {
-  border-color: rgba(241, 184, 78, 0.35);
-  background: #fff9e9;
-}
-
-.face-result-scores strong {
-  font-size: 0.78rem;
-}
-
-.face-result-scores b {
-  color: #0b9474;
+.complete-mark {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf9f2;
+  color: #0f9d79;
   font-size: 1.4rem;
+  font-weight: 800;
 }
 
-.face-result-scores b small {
-  color: var(--muted);
-  font-size: 0.58rem;
+.complete-mark.guest {
+  background: #fff2e8;
+  color: #c37645;
+}
+
+.side-complete strong {
+  color: #315545;
+  font-size: 0.9rem;
+}
+
+.side-complete p {
+  margin: 0;
+  color: #8da79b;
+  font-size: 0.65rem;
+}
+
+.finish-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 1.6rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.7rem 0.8rem 0.7rem 1rem;
+  border-radius: 999px;
+  background: #173b2e;
+  color: #fff;
+  font-size: 0.7rem;
+  box-shadow: 0 12px 30px rgba(23, 59, 46, 0.24);
+  z-index: 20;
+}
+
+.finish-bar button {
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #173b2e;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+/* 结果 */
+.result-screen {
+  min-height: calc(100vh - 62px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.result-screen h1 {
+  margin: 0.6rem 0 0.3rem;
+  font-size: clamp(2rem, 4.5vw, 3.4rem);
+  color: #173b2e;
+}
+
+.result-screen > p {
+  margin: 0;
+  color: #8da79b;
+  font-size: 0.75rem;
+}
+
+.result-duel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  width: min(700px, 100%);
+  margin-top: 1.6rem;
+}
+
+.result-duel > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.2rem;
+  border-radius: 18px;
+  border: 1px solid rgba(26, 67, 47, 0.1);
+  background: #fff;
+}
+
+.result-duel > div.winner {
+  border-color: rgba(240, 183, 77, 0.4);
+  background: #fffaf0;
+}
+
+.result-role {
+  margin-top: 0.3rem;
+  color: #9aada2;
+  font-size: 0.55rem;
+}
+
+.result-duel strong {
+  color: #24483a;
+  font-size: 0.9rem;
+}
+
+.result-duel b {
+  color: #0b9474;
+  font-size: 2rem;
+}
+
+.result-duel b small {
+  color: #8da79b;
+  font-size: 0.6rem;
   font-weight: 400;
 }
 
-.face-result-scores span {
-  color: var(--muted);
-  font-size: 0.58rem;
+.result-duel em {
+  color: #8da79b;
+  font-size: 0.6rem;
+  font-style: normal;
 }
 
-.face-result-scores em {
+.result-duel i {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f0b74d;
+  color: #fff;
+  font-size: 0.6rem;
   font-style: normal;
-  color: #b47a13;
-  font-size: 0.56rem;
+  font-weight: 800;
 }
 
 .result-actions {
   display: flex;
-  justify-content: center;
   gap: 0.6rem;
-  margin-top: 1.3rem;
+  margin-top: 1.4rem;
 }
 
-@media (max-width: 800px) {
-  .face-head {
-    align-items: flex-start;
+@media (max-width: 900px) {
+  .account-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: fit-content;
+    margin: 0 auto 1rem;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid rgba(26, 67, 47, 0.1);
+    background: #fff;
+  }
+
+  .account-switch button {
+    padding: 0.38rem 0.7rem;
+    border-radius: 999px;
+    color: #8a9e92;
+    font-size: 0.62rem;
+  }
+
+  .account-switch button.active {
+    background: #173b2e;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .account-switch span {
+    padding: 0 0.45rem;
+    color: #a3b3a9;
+    font-size: 0.56rem;
+  }
+
+  .account-fields {
+    display: flex;
     flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
   }
 
-  .face-mode-note {
-    display: none;
+  .account-fields input {
+    width: 100%;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid rgba(196, 120, 72, 0.2);
+    border-radius: 8px;
+    background: #fff;
+    color: #6d4a33;
+    font-size: 0.72rem;
   }
 
-  .setup-cols {
+  .account-password {
+    position: relative;
+  }
+
+  .account-password input {
+    padding-right: 3rem;
+  }
+
+  .account-password button {
+    position: absolute;
+    right: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #b08a70;
+    font-size: 0.56rem;
+  }
+
+  .setup-grid {
     grid-template-columns: 1fr;
   }
 
-  .divider-text {
-    padding: 0;
-    height: auto;
-  }
-
-  .divider-text span {
-    width: 100%;
-    height: 26px;
-    border-radius: 6px;
+  .vs-badge {
+    margin: 0 auto;
   }
 
   .setup-options {
     grid-template-columns: 1fr 1fr;
   }
 
-  .setup-foot {
-    align-items: flex-start;
-    flex-direction: column;
+  .duel-grid {
+    gap: 0.6rem;
   }
 
-  .setup-foot .btn {
-    width: 100%;
+  .duel-side {
+    min-height: calc(100vh - 100px);
+    padding: 0.85rem;
   }
 }
 
-@media (max-width: 560px) {
-  .face-head h1 {
-    font-size: 1.8rem;
+@media (max-width: 680px) {
+  .face-topbar {
+    padding: 0 0.8rem;
+  }
+
+  .top-score {
+    display: none;
+  }
+
+  .top-guest {
+    display: none;
   }
 
   .setup-options {
     grid-template-columns: 1fr;
   }
 
-  .face-board {
+  .duel-screen {
+    padding: 0.5rem;
+  }
+
+  .duel-grid {
     grid-template-columns: 1fr;
   }
 
-  .turn-banner {
-    flex-wrap: wrap;
+  .duel-side {
+    min-height: auto;
   }
 
-  .turn-banner > span:last-child {
-    width: 100%;
-    margin-left: 0.7rem;
-  }
-
-  .p-input {
-    flex-direction: column;
-  }
-
-  .p-result-head {
-    flex-wrap: wrap;
-  }
-
-  .p-next-hint {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .p-answer-compare {
-    gap: 1rem;
-    flex-direction: column;
-  }
-
-  .face-result-scores {
+  .result-duel {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 1500px) {
+  .duel-side {
+    padding: 1.8rem 2rem;
+  }
+
+  .q-title {
+    font-size: 2.15rem;
+  }
+
+  .q-meta {
+    font-size: 0.68rem;
+  }
+
+  .option {
+    padding: 1rem 1.05rem;
+  }
+
+  .option > b {
+    font-size: 1.05rem;
+  }
+
+  .option > span {
+    width: 31px;
+    height: 31px;
+    font-size: 0.78rem;
+  }
+
+  .submit-answer {
+    padding: 0.9rem;
+    font-size: 0.88rem;
   }
 }
 </style>

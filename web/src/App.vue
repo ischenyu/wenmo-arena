@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import FreshBackground from '@/components/FreshBackground.vue'
+import GuestNotice from '@/components/GuestNotice.vue'
 import MusicPlayer from '@/components/MusicPlayer.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -28,11 +29,11 @@ const showConnectionBanner = computed(
 )
 const showRejoin = computed(() => auth.isLoggedIn && room.room && route.name !== 'room')
 
-function handleAuthExpired() {
-  auth.clearSession()
-  socket.disconnect()
-  ui.warning('登录状态已失效，请重新登录')
-  void router.push({ name: 'login', query: { redirect: route.fullPath } })
+async function handleAuthExpired() {
+  const wasGuest = auth.isGuest
+  await auth.expireToGuest()
+  ui.warning(wasGuest ? '访客身份已更新' : '登录状态已失效，已切换到访客模式')
+  void router.push({ name: 'home' })
 }
 
 function syncMusic() {
@@ -115,7 +116,8 @@ onBeforeUnmount(() => {
     </RouterView>
   </main>
 
-  <MusicPlayer />
+  <GuestNotice />
+  <MusicPlayer v-if="!route.meta.hideMusic" />
   <ToastStack />
 </template>
 

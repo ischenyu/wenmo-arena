@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"strings"
@@ -201,6 +202,13 @@ func (a *API) answerPractice(c *gin.Context) {
 		abort(c, http.StatusConflict, "这道题已经答过了")
 		return
 	}
+	if finished && u.IsGuest {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = a.store.DeletePractice(ctx, session.ID)
+		}()
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"correct": correct, "correctIndex": correctIndex, "correctText": correctText,
 		"selectedText": selectedText, "points": points, "score": score,
@@ -210,7 +218,16 @@ func (a *API) answerPractice(c *gin.Context) {
 	})
 }
 
-// ---------- 面对面 PK ----------
+// ---------- 面对面 PK（左右分屏、同时答题） ----------
+
+type faceRequestError struct {
+	status int
+	msg    string
+}
+
+func (e *faceRequestError) Error() string { return e.msg }
+
+func faceErr(status int, msg string) error { return &faceRequestError{status: status, msg: msg} }
 
 func validateOpponent(c *gin.Context, a *API, username, password string, hostID int64) (models.User, string) {
 	opponent, err := a.store.GetUserByUsername(c.Request.Context(), auth.NormalizeUsername(username))
@@ -226,29 +243,25 @@ func validateOpponent(c *gin.Context, a *API, username, password string, hostID 
 	return opponent.User, ""
 }
 
-func (a *API) startFaceMatch(c *gin.Context) {
-	host := currentUser(c)
-	var req struct {
-		OpponentUsername string `json:"opponentUsername"`
-		OpponentPassword string `json:"opponentPassword"`
-		modeFilterRequest
+type faceStartRequest struct {
+	OpponentUsername string `json:"opponentUsername"`
+	OpponentPassword string `json:"opponentPassword"`
+	OpponentNickname string `json:"opponentNickname"`
+	modeFilterRequest
+}
+
+func normalizePerPlayer(v int) int {
+	if v < 4 {
+		return 6
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		abort(c, http.StatusBadRequest, "参数格式不正确")
-		return
+	if v > 10 {
+		return 10
 	}
-	guest, msg := validateOpponent(c, a, req.OpponentUsername, req.OpponentPassword, host.ID)
-	if msg != "" {
-		abort(c, http.StatusUnauthorized, msg)
-		return
-	}
-	perPlayer := req.Rounds
-	if perPlayer < 4 {
-		perPlayer = 6
-	}
-	if perPlayer > 10 {
-		perPlayer = 10
-	}
+	return v
+}
+
+func (a *API) beginFaceMatch(c *gin.Context, host, guest models.User, req faceStartRequest) {
+	perPlayer := normalizePerPlayer(req.Rounds)
 	totalQuestions := perPlayer * 2
 	questions, err := a.store.PickQuestions(c.Request.Context(), req.filter(totalQuestions))
 	if err != nil {
@@ -275,13 +288,67 @@ func (a *API) startFaceMatch(c *gin.Context) {
 		writeStoreError(c, err)
 		return
 	}
-	state, err := a.faceState(c, &match, host.ID, guest)
+	state, err := a.faceState(c, &match)
 	if err != nil {
 		writeStoreError(c, err)
 		return
 	}
 	state["guestToken"] = token
 	c.JSON(http.StatusCreated, state)
+}
+
+func (a *API) startFaceMatch(c *gin.Context) {
+	host := currentUser(c)
+	var req faceStartRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		abort(c, http.StatusBadRequest, "参数格式不正确")
+		return
+	}
+	guest, msg := validateOpponent(c, a, req.OpponentUsername, req.OpponentPassword, host.ID)
+	if msg != "" {
+		abort(c, http.StatusUnauthorized, msg)
+		return
+	}
+	a.beginFaceMatch(c, *host, guest, req)
+}
+
+func (a *API) startLocalFaceMatch(c *gin.Context) {
+	host := currentUser(c)
+	var req faceStartRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		abort(c, http.StatusBadRequest, "参数格式不正确")
+		return
+	}
+	nickname := strings.TrimSpace(req.OpponentNickname)
+	if nickname == "" {
+		nickname = "玩家二"
+	}
+	if err := auth.ValidateNickname(nickname); err != nil {
+		abort(c, http.StatusBadRequest, "玩家二昵称需为 2-24 个字符")
+		return
+	}
+	hash, err := auth.HashPassword(auth.RandomToken(24))
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "创建玩家二失败")
+		return
+	}
+	var guest models.User
+	for i := 0; i < 5; i++ {
+		username := "guest_" + auth.RandomToken(6)
+		guest, err = a.store.CreateGuestUser(c.Request.Context(), username, nickname, hash)
+		if err == nil {
+			break
+		}
+		if err != store.ErrConflict {
+			writeStoreError(c, err)
+			return
+		}
+	}
+	if err != nil {
+		abort(c, http.StatusInternalServerError, "创建玩家二失败，请重试")
+		return
+	}
+	a.beginFaceMatch(c, *host, guest, req)
 }
 
 func (a *API) getFaceMatch(c *gin.Context) {
@@ -291,12 +358,7 @@ func (a *API) getFaceMatch(c *gin.Context) {
 		writeStoreError(c, err)
 		return
 	}
-	guest, err := a.store.GetUserByID(c.Request.Context(), match.GuestUserID)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	state, err := a.faceState(c, &match, host.ID, guest)
+	state, err := a.faceState(c, &match)
 	if err != nil {
 		writeStoreError(c, err)
 		return
@@ -304,13 +366,42 @@ func (a *API) getFaceMatch(c *gin.Context) {
 	c.JSON(http.StatusOK, state)
 }
 
+// faceNextQuestion returns the first unanswered question assigned to userID.
+func faceNextQuestion(m *models.FaceMatch, userID int64) (int64, bool) {
+	answered := make(map[int64]bool, len(m.Answers))
+	for _, ans := range m.Answers {
+		answered[ans.QuestionID] = true
+	}
+	for i, uid := range m.Assignments {
+		if uid == userID && !answered[m.QuestionIDs[i]] {
+			return m.QuestionIDs[i], true
+		}
+	}
+	return 0, false
+}
+
+func faceAnsweredCount(m *models.FaceMatch, userID int64) int {
+	n := 0
+	for _, ans := range m.Answers {
+		if ans.UserID == userID {
+			n++
+		}
+	}
+	return n
+}
+
+func faceTotalAssigned(m *models.FaceMatch, userID int64) int {
+	n := 0
+	for _, uid := range m.Assignments {
+		if uid == userID {
+			n++
+		}
+	}
+	return n
+}
+
 func (a *API) answerFaceMatch(c *gin.Context) {
 	host := currentUser(c)
-	match, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
 	var req struct {
 		GuestToken string `json:"guestToken"`
 		QuestionID int64  `json:"questionId"`
@@ -321,186 +412,135 @@ func (a *API) answerFaceMatch(c *gin.Context) {
 		abort(c, http.StatusBadRequest, "答案格式不正确")
 		return
 	}
-	if match.Status != "playing" {
-		abort(c, http.StatusConflict, "这场比赛已经结束")
-		return
-	}
-	if match.CurrentIndex >= len(match.QuestionIDs) {
-		abort(c, http.StatusConflict, "没有下一题了")
-		return
-	}
 	playerID := host.ID
 	if req.GuestToken != "" {
-		if req.GuestToken != match.GuestToken {
-			abort(c, http.StatusForbidden, "对手身份校验失败")
+		playerID = 0 // 由锁定后的比赛校验 guestToken
+	}
+
+	var reveal gin.H
+	updated, err := a.store.MutateFaceMatch(c.Request.Context(), c.Param("id"), host.ID,
+		func(m *models.FaceMatch) error {
+			if m.Status != "playing" {
+				return faceErr(http.StatusConflict, "这场比赛已经结束")
+			}
+			if req.GuestToken != "" {
+				if req.GuestToken != m.GuestToken {
+					return faceErr(http.StatusForbidden, "玩家二身份校验失败")
+				}
+				playerID = m.GuestUserID
+			}
+			nextID, ok := faceNextQuestion(m, playerID)
+			if !ok {
+				return faceErr(http.StatusConflict, "你已经答完所有题目")
+			}
+			if req.QuestionID != nextID {
+				return faceErr(http.StatusConflict, "这道题不是你的当前题目，请刷新")
+			}
+			q, err := a.store.GetQuestion(c.Request.Context(), nextID)
+			if err != nil {
+				return err
+			}
+			correct, correctIndex, correctText, selectedText, msg := answerQuestion(q, req.Index, req.Text)
+			if msg != "" {
+				return faceErr(http.StatusBadRequest, msg)
+			}
+			points := 0
+			if correct {
+				points = quiz.BasePoints(q.Difficulty)
+			}
+			m.Answers = append(m.Answers, models.FaceAnswer{
+				QuestionID: q.ID, UserID: playerID, Index: req.Index, Text: selectedText,
+				Correct: correct, Points: points,
+			})
+			if playerID == m.HostUserID {
+				m.HostScore += points
+				if correct {
+					m.HostCorrect++
+				}
+			} else {
+				m.GuestScore += points
+				if correct {
+					m.GuestCorrect++
+				}
+			}
+			if len(m.Answers) >= len(m.QuestionIDs) {
+				m.Status = "finished"
+			}
+			reveal = gin.H{
+				"correct": correct, "correctIndex": correctIndex, "correctText": correctText,
+				"selectedText": selectedText, "points": points, "explanation": q.Explanation,
+				"userId": playerID,
+			}
+			return nil
+		})
+	if err != nil {
+		if fe, ok := err.(*faceRequestError); ok {
+			abort(c, fe.status, fe.msg)
 			return
 		}
-		playerID = match.GuestUserID
-	}
-	if match.Assignments[match.CurrentIndex] != playerID {
-		abort(c, http.StatusForbidden, "还没轮到你答题")
-		return
-	}
-	if len(match.Answers) > match.CurrentIndex {
-		abort(c, http.StatusConflict, "这道题已经答过了")
-		return
-	}
-	if req.QuestionID != match.QuestionIDs[match.CurrentIndex] {
-		abort(c, http.StatusBadRequest, "题目不匹配")
-		return
-	}
-	q, err := a.store.GetQuestion(c.Request.Context(), req.QuestionID)
-	if err != nil {
 		writeStoreError(c, err)
 		return
 	}
-	correct, correctIndex, correctText, selectedText, msg := answerQuestion(q, req.Index, req.Text)
-	if msg != "" {
-		abort(c, http.StatusBadRequest, msg)
-		return
-	}
-	points := 0
-	if correct {
-		points = quiz.BasePoints(q.Difficulty)
-	}
-	answers := append([]models.FaceAnswer(nil), match.Answers...)
-	answers = append(answers, models.FaceAnswer{
-		QuestionID: q.ID, UserID: playerID, Index: req.Index, Text: selectedText,
-		Correct: correct, Points: points,
-	})
-	hostScore, guestScore := match.HostScore, match.GuestScore
-	hostCorrect, guestCorrect := match.HostCorrect, match.GuestCorrect
-	if playerID == host.ID {
-		hostScore += points
-		if correct {
-			hostCorrect++
-		}
-	} else {
-		guestScore += points
-		if correct {
-			guestCorrect++
-		}
-	}
-	ok, err := a.store.SaveFaceAnswer(c.Request.Context(), match.ID, host.ID, match.CurrentIndex,
-		answers, hostScore, guestScore, hostCorrect, guestCorrect)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	if !ok {
-		abort(c, http.StatusConflict, "这道题已经答过了")
-		return
-	}
-	nextUserID := int64(0)
-	if match.CurrentIndex+1 < len(match.Assignments) {
-		nextUserID = match.Assignments[match.CurrentIndex+1]
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"correct": correct, "correctIndex": correctIndex, "correctText": correctText,
-		"selectedText": selectedText, "points": points,
-		"explanation": q.Explanation, "nextUserId": nextUserID,
-		"scores": gin.H{"host": hostScore, "guest": guestScore},
-	})
-}
 
-func (a *API) nextFaceMatch(c *gin.Context) {
-	host := currentUser(c)
-	match, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	guest, err := a.store.GetUserByID(c.Request.Context(), match.GuestUserID)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	if match.Status == "finished" {
-		state, _ := a.faceState(c, &match, host.ID, guest)
-		c.JSON(http.StatusOK, state)
-		return
-	}
-	if len(match.Answers) != match.CurrentIndex+1 {
-		abort(c, http.StatusConflict, "请先完成当前题目")
-		return
-	}
-	nextIndex := match.CurrentIndex + 1
-	status := "playing"
-	if nextIndex >= len(match.QuestionIDs) {
-		status = "finished"
-	}
-	ok, err := a.store.AdvanceFace(c.Request.Context(), match.ID, host.ID, match.CurrentIndex, nextIndex, status)
-	if err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	if !ok {
-		abort(c, http.StatusConflict, "进度已变化，请刷新")
-		return
-	}
-	match.CurrentIndex = nextIndex
-	match.Status = status
-	if status == "finished" {
-		if err := a.persistFaceMatch(c, &match); err != nil {
-			log.Printf("persist face match %s: %v", match.ID, err)
+	if updated.Status == "finished" {
+		if persistErr := a.persistFaceMatch(c, &updated); persistErr != nil {
+			log.Printf("persist face match %s: %v", updated.ID, persistErr)
 		}
 	}
-	state, err := a.faceState(c, &match, host.ID, guest)
+	state, err := a.faceState(c, &updated)
 	if err != nil {
 		writeStoreError(c, err)
 		return
+	}
+	state["reveal"] = reveal
+	state["playerId"] = playerID
+	if updated.Status == "finished" {
+		hostUser, e1 := a.store.GetUserByID(c.Request.Context(), updated.HostUserID)
+		guestUser, e2 := a.store.GetUserByID(c.Request.Context(), updated.GuestUserID)
+		if e1 == nil && e2 == nil && (hostUser.IsGuest || guestUser.IsGuest) {
+			_ = a.store.DeleteFaceMatch(c.Request.Context(), updated.ID)
+		}
 	}
 	c.JSON(http.StatusOK, state)
 }
 
-func (a *API) faceState(c *gin.Context, m *models.FaceMatch, hostID int64, guest models.User) (gin.H, error) {
+func (a *API) faceState(c *gin.Context, m *models.FaceMatch) (gin.H, error) {
 	questions, err := a.store.QuestionsByIDs(c.Request.Context(), m.QuestionIDs)
 	if err != nil {
 		return nil, err
 	}
-	host, err := a.store.GetUserByID(c.Request.Context(), hostID)
+	host, err := a.store.GetUserByID(c.Request.Context(), m.HostUserID)
 	if err != nil {
 		return nil, err
 	}
-	players := []gin.H{
-		{"userId": host.ID, "username": host.Username, "nickname": host.Nickname, "avatar": host.Avatar, "role": "host", "score": m.HostScore, "correctCount": m.HostCorrect},
-		{"userId": guest.ID, "username": guest.Username, "nickname": guest.Nickname, "avatar": guest.Avatar, "role": "guest", "score": m.GuestScore, "correctCount": m.GuestCorrect},
+	guest, err := a.store.GetUserByID(c.Request.Context(), m.GuestUserID)
+	if err != nil {
+		return nil, err
+	}
+	side := func(u models.User, role string, score, correct int) gin.H {
+		out := gin.H{
+			"userId": u.ID, "username": u.Username, "nickname": u.Nickname, "avatar": u.Avatar,
+			"role": role, "score": score, "correctCount": correct,
+			"answeredCount": faceAnsweredCount(m, u.ID), "total": faceTotalAssigned(m, u.ID),
+			"finished": false,
+		}
+		if qid, ok := faceNextQuestion(m, u.ID); ok {
+			if q, exists := questions[qid]; exists {
+				out["question"] = modeQuestionMap(q)
+			}
+		} else {
+			out["finished"] = true
+		}
+		return out
 	}
 	state := gin.H{
-		"matchId": m.ID, "status": m.Status, "players": players,
-		"index": m.CurrentIndex + 1, "total": len(m.QuestionIDs),
-		"hostScore": m.HostScore, "guestScore": m.GuestScore,
+		"matchId": m.ID, "status": m.Status, "total": len(m.QuestionIDs),
+		"host":  side(host, "host", m.HostScore, m.HostCorrect),
+		"guest": side(guest, "guest", m.GuestScore, m.GuestCorrect),
 	}
-	if m.Status == "finished" || m.CurrentIndex >= len(m.QuestionIDs) {
+	if m.Status == "finished" {
 		state["finished"] = true
 		state["standings"] = faceStandings(m, host, guest)
-		return state, nil
-	}
-	currentQuestion := m.QuestionIDs[m.CurrentIndex]
-	q := questions[currentQuestion]
-	state["currentUserId"] = m.Assignments[m.CurrentIndex]
-	state["currentRole"] = "host"
-	if m.Assignments[m.CurrentIndex] == m.GuestUserID {
-		state["currentRole"] = "guest"
-	}
-	state["question"] = modeQuestionMap(q)
-	state["answered"] = len(m.Answers) > m.CurrentIndex
-	if len(m.Answers) > m.CurrentIndex {
-		answer := m.Answers[m.CurrentIndex]
-		nextUserID := int64(0)
-		if m.CurrentIndex+1 < len(m.Assignments) {
-			nextUserID = m.Assignments[m.CurrentIndex+1]
-		}
-		state["nextUserId"] = nextUserID
-		view := gin.H{
-			"correct": answer.Correct, "selectedText": answer.Text, "points": answer.Points,
-			"correctText": q.AnswerText, "explanation": q.Explanation,
-		}
-		if q.Mode == "choice" && q.AnswerIndex != nil {
-			view["correctIndex"] = *q.AnswerIndex
-			view["correctText"] = q.Options[*q.AnswerIndex]
-		}
-		state["lastAnswer"] = view
 	}
 	return state, nil
 }
@@ -513,7 +553,7 @@ func faceStandings(m *models.FaceMatch, host, guest models.User) []gin.H {
 		hostWon, guestWon = false, true
 	} else if m.GuestScore == m.HostScore && m.GuestCorrect == m.HostCorrect {
 		hostRank, guestRank = 1, 1
-		hostWon, guestWon = true, false
+		hostWon, guestWon = true, true
 	}
 	return []gin.H{
 		{"userId": host.ID, "nickname": host.Nickname, "avatar": host.Avatar, "role": "host", "score": m.HostScore, "correctCount": m.HostCorrect, "rank": hostRank, "won": hostWon},
@@ -529,6 +569,10 @@ func (a *API) persistFaceMatch(c *gin.Context, m *models.FaceMatch) error {
 	guest, err := a.store.GetUserByID(c.Request.Context(), m.GuestUserID)
 	if err != nil {
 		return err
+	}
+	// 访客对战不进入排行榜，也不写 match 历史。
+	if host.IsGuest || guest.IsGuest {
+		return nil
 	}
 	hostRank, guestRank := 1, 2
 	if m.GuestScore > m.HostScore || (m.GuestScore == m.HostScore && m.GuestCorrect > m.HostCorrect) {

@@ -15,6 +15,7 @@ type User struct {
 	Wins        int        `json:"wins"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
+	IsGuest     bool       `json:"isGuest"`
 }
 
 // UserWithSecret 仅用于认证流程，不下发到客户端。

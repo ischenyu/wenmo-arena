@@ -254,7 +254,7 @@ SELECT count(*) FROM questions;
 
 ```bash
 # 全库备份
-pg_dump -h 192.168.0.115 -U game -d game -Fc -f game-$(date +%F).dump
+pg_dump -h 127.0.0.1 -U game -d game -Fc -f game-$(date +%F).dump
 
 # 恢复
 pg_restore -h <host> -U game -d game --clean --if-exists game-2026-12-06.dump
