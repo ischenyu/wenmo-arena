@@ -20,6 +20,21 @@ const router = createRouter({
       meta: { hideHeader: true, guestOnly: true },
     },
     {
+      path: '/verify-email',
+      name: 'verify-email',
+      component: () => import('@/views/VerifyEmailView.vue'),
+    },
+    {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: () => import('@/views/ForgotPasswordView.vue'),
+    },
+    {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('@/views/ForgotPasswordView.vue'),
+    },
+    {
       path: '/practice',
       name: 'practice',
       component: () => import('@/views/PracticeView.vue'),
@@ -55,6 +70,12 @@ const router = createRouter({
       path: '/admin',
       name: 'admin',
       component: () => import('@/views/AdminView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/admin/announcements',
+      name: 'admin-announcements',
+      component: () => import('@/views/AdminAnnouncements.vue'),
       meta: { requiresAuth: true, admin: true },
     },
     {

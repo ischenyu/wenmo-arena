@@ -385,7 +385,12 @@ watch(
           <h1>管理<span>后台</span></h1>
           <p>统一管理作品、题目与玩家账号。所有修改实时写入 PostgreSQL。</p>
         </div>
-        <span class="admin-badge">管理员模式</span>
+        <div class="admin-head-actions">
+          <RouterLink to="/admin/announcements" class="btn btn-sm btn-ghost"
+            >公告 / 安全</RouterLink
+          >
+          <span class="admin-badge">管理员模式</span>
+        </div>
       </header>
 
       <div class="admin-layout">
@@ -619,7 +624,10 @@ watch(
                     <strong
                       >{{ user.nickname }} <em v-if="user.id === auth.user?.id">（我）</em></strong
                     >
-                    <small>@{{ user.username }}</small>
+                    <small
+                      >@{{ user.username
+                      }}<template v-if="user.email"> · {{ user.email }}</template></small
+                    >
                   </div>
                 </div>
                 <select
@@ -861,6 +869,12 @@ watch(
   margin: 0;
   color: var(--muted);
   font-size: 0.72rem;
+}
+
+.admin-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .admin-badge {

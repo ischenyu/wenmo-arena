@@ -2,14 +2,15 @@ SHELL := /bin/bash
 VERSION ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo 1.2.0)
 BINARY := bin/wenmo-arena
 
-.PHONY: help setup dev-server dev-web build build-web build-server test lint fmt vet check docker-build docker-up docker-down clean
+.PHONY: help setup dev-server dev-web build build-web build-server build-linux-amd64 test lint fmt vet check docker-build docker-up docker-down clean
 
 help:
-	@echo "文墨争锋 · 常用命令"
+	@echo "语文大比拼 · 常用命令"
 	@echo "  make setup        安装前端依赖，并在缺少 .env 时从示例复制"
 	@echo "  make dev-server   启动 Go 服务（:8088，自动迁移）"
 	@echo "  make dev-web      启动 Vite 开发服务器（:5173，代理到 :8088）"
 	@echo "  make build        构建前端并嵌入 Go 二进制（bin/wenmo-arena）"
+	@echo "  make build-linux-amd64  构建 x86_64 Linux 静态二进制"
 	@echo "  make test         Go 单元测试 + 前端类型检查"
 	@echo "  make check        类型检查、lint、Go vet 与测试"
 	@echo "  make docker-up    构建并启动 Docker Compose"
@@ -37,6 +38,11 @@ build-server:
 
 build: build-web build-server
 	@echo "构建完成：$(BINARY)（前端已嵌入二进制）"
+
+build-linux-amd64: build-web
+	mkdir -p bin
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/wenmo-arena-linux-amd64 ./cmd/server
+	@echo "构建完成：bin/wenmo-arena-linux-amd64"
 
 test:
 	go test ./...

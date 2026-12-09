@@ -32,19 +32,21 @@ type FaceAnswer struct {
 }
 
 type FaceMatch struct {
-	ID           string
-	HostUserID   int64
-	GuestUserID  int64
-	GuestToken   string
-	QuestionIDs  []int64
-	Assignments  []int64
-	Answers      []FaceAnswer
-	HostScore    int
-	GuestScore   int
-	HostCorrect  int
-	GuestCorrect int
-	CurrentIndex int
-	Status       string
-	StartedAt    time.Time
-	FinishedAt   *time.Time
+	ID                     string
+	HostUserID             int64
+	GuestUserID            int64
+	GuestToken             string
+	QuestionIDs            []int64
+	Assignments            []int64
+	Answers                []FaceAnswer
+	HostScore              int
+	GuestScore             int
+	HostCorrect            int
+	GuestCorrect           int
+	CurrentIndex           int
+	Status                 string
+	StartedAt              time.Time
+	FinishedAt             *time.Time
+	HostQuestionStartedAt  *time.Time
+	GuestQuestionStartedAt *time.Time
 }

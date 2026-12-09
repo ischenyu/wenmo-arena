@@ -202,6 +202,9 @@ func (a *API) answerPractice(c *gin.Context) {
 		abort(c, http.StatusConflict, "这道题已经答过了")
 		return
 	}
+	if !u.IsGuest {
+		_ = a.store.AddUserScore(c.Request.Context(), u.ID, points)
+	}
 	if finished && u.IsGuest {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -366,6 +369,21 @@ func (a *API) getFaceMatch(c *gin.Context) {
 	c.JSON(http.StatusOK, state)
 }
 
+func facePreviousStreak(m *models.FaceMatch, userID int64) int {
+	n := 0
+	for i := len(m.Answers) - 1; i >= 0; i-- {
+		a := m.Answers[i]
+		if a.UserID != userID {
+			continue
+		}
+		if !a.Correct {
+			break
+		}
+		n++
+	}
+	return n
+}
+
 // faceNextQuestion returns the first unanswered question assigned to userID.
 func faceNextQuestion(m *models.FaceMatch, userID int64) (int64, bool) {
 	answered := make(map[int64]bool, len(m.Answers))
@@ -444,9 +462,29 @@ func (a *API) answerFaceMatch(c *gin.Context) {
 			if msg != "" {
 				return faceErr(http.StatusBadRequest, msg)
 			}
-			points := 0
+			started := m.GuestQuestionStartedAt
+			if playerID == m.HostUserID {
+				started = m.HostQuestionStartedAt
+			}
+			elapsed := 20000
+			if started != nil {
+				elapsed = int(time.Since(*started).Milliseconds())
+			}
+			if elapsed < 0 {
+				elapsed = 0
+			}
+			if elapsed > 20000 {
+				elapsed = 20000
+			}
+			streak := facePreviousStreak(m, playerID)
+			points, speedBonus, streakBonus := 0, 0, 0
 			if correct {
-				points = quiz.BasePoints(q.Difficulty)
+				points, speedBonus, streakBonus = quiz.Score(q.Difficulty, elapsed, 20000, streak)
+			}
+			if playerID == m.HostUserID {
+				m.HostQuestionStartedAt = nil
+			} else {
+				m.GuestQuestionStartedAt = nil
 			}
 			m.Answers = append(m.Answers, models.FaceAnswer{
 				QuestionID: q.ID, UserID: playerID, Index: req.Index, Text: selectedText,
@@ -468,7 +506,8 @@ func (a *API) answerFaceMatch(c *gin.Context) {
 			}
 			reveal = gin.H{
 				"correct": correct, "correctIndex": correctIndex, "correctText": correctText,
-				"selectedText": selectedText, "points": points, "explanation": q.Explanation,
+				"selectedText": selectedText, "points": points, "speedBonus": speedBonus,
+				"streakBonus": streakBonus, "elapsedMs": elapsed, "explanation": q.Explanation,
 				"userId": playerID,
 			}
 			return nil
@@ -497,9 +536,45 @@ func (a *API) answerFaceMatch(c *gin.Context) {
 	if updated.Status == "finished" {
 		hostUser, e1 := a.store.GetUserByID(c.Request.Context(), updated.HostUserID)
 		guestUser, e2 := a.store.GetUserByID(c.Request.Context(), updated.GuestUserID)
-		if e1 == nil && e2 == nil && (hostUser.IsGuest || guestUser.IsGuest) {
+		if e1 == nil && e2 == nil && hostUser.IsGuest && guestUser.IsGuest {
 			_ = a.store.DeleteFaceMatch(c.Request.Context(), updated.ID)
 		}
+	}
+	c.JSON(http.StatusOK, state)
+}
+
+func (a *API) readyFaceMatch(c *gin.Context) {
+	host := currentUser(c)
+	var req struct {
+		GuestToken string `json:"guestToken"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	side := "host"
+	if req.GuestToken != "" {
+		m, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
+		if err != nil {
+			writeStoreError(c, err)
+			return
+		}
+		if req.GuestToken != m.GuestToken {
+			abort(c, http.StatusForbidden, "玩家二身份校验失败")
+			return
+		}
+		side = "guest"
+	}
+	if _, err := a.store.ReadyFaceSide(c.Request.Context(), c.Param("id"), host.ID, side); err != nil {
+		writeStoreError(c, err)
+		return
+	}
+	m, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
+	if err != nil {
+		writeStoreError(c, err)
+		return
+	}
+	state, err := a.faceState(c, &m)
+	if err != nil {
+		writeStoreError(c, err)
+		return
 	}
 	c.JSON(http.StatusOK, state)
 }
@@ -570,8 +645,8 @@ func (a *API) persistFaceMatch(c *gin.Context, m *models.FaceMatch) error {
 	if err != nil {
 		return err
 	}
-	// 访客对战不进入排行榜，也不写 match 历史。
-	if host.IsGuest || guest.IsGuest {
+	// 双方都是访客时不写排行榜；任一正式账号参与时记录本局。
+	if host.IsGuest && guest.IsGuest {
 		return nil
 	}
 	hostRank, guestRank := 1, 2

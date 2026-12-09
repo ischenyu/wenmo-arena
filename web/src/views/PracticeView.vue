@@ -112,6 +112,7 @@ function nextQuestion() {
   if (result.value.finished) {
     phase.value = 'result'
     sfx.win()
+    void auth.refresh()
     return
   }
   index.value++

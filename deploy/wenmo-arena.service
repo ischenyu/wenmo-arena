@@ -1,6 +1,6 @@
 [Unit]
 Description=Wenmo Arena (Chinese language quiz)
-After=network-online.target
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
@@ -10,9 +10,11 @@ Group=wenmo
 WorkingDirectory=/opt/wenmo-arena
 EnvironmentFile=/opt/wenmo-arena/.env
 ExecStart=/opt/wenmo-arena/wenmo-arena
-Restart=on-failure
+Restart=always
 RestartSec=3
 LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

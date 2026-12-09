@@ -41,6 +41,14 @@ type Config struct {
 	VoiceFrameMaxLen int
 	RealtimeEnabled  bool
 	Vercel           bool
+	AppBaseURL       string
+	SMTPHost         string
+	SMTPPort         int
+	SMTPTLS          bool
+	SMTPUsername     string
+	SMTPPassword     string
+	MailFrom         string
+	UploadDir        string
 }
 
 // Load 读取 .env（存在时）并构造配置。缺少关键配置时返回可读错误。
@@ -78,6 +86,14 @@ func Load() (*Config, error) {
 		VoiceFrameMaxLen: envInt("VOICE_FRAME_MAX_BYTES", 4096),
 		RealtimeEnabled:  envBool("REALTIME_ENABLED", true),
 		Vercel:           isVercel,
+		AppBaseURL:       env("APP_BASE_URL", "http://localhost:8088"),
+		SMTPHost:         env("SMTP_HOST", ""),
+		SMTPPort:         envInt("SMTP_PORT", 587),
+		SMTPTLS:          envBool("SMTP_TLS", false),
+		SMTPUsername:     env("SMTP_USERNAME", ""),
+		SMTPPassword:     os.Getenv("SMTP_PASSWORD"),
+		MailFrom:         env("MAIL_FROM", ""),
+		UploadDir:        env("UPLOAD_DIR", "data/uploads"),
 	}
 
 	if isVercel {

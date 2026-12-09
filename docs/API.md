@@ -50,6 +50,14 @@ Content-Type: application/json
 
 应用名称、人数/题量默认值、STUN 列表、音乐地址、服务端时间，以及 `realtimeEnabled`（是否启用在线房间/WS/语音）和 `deployment`（`selfhosted` / `vercel`）。
 
+### GET `/api/announcements`
+
+返回当前生效公告（置顶优先，最多 10 条）。
+
+```json
+{ "items": [{ "id": 1, "title": "欢迎", "content": "…", "active": true, "pinned": true }] }
+```
+
 ### GET `/api/books`
 
 ```json
@@ -157,6 +165,30 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ```
 
 返回 `201`，结构同登录，附 `"guest": true`。
+
+### PATCH `/api/auth/email`
+
+登录用户绑定邮箱（需当前密码）：
+
+```json
+{ "email": "me@example.com", "password": "Passw0rd!" }
+```
+
+邮箱唯一，可用于找回密码。访客不可绑定。
+
+### POST `/api/auth/forgot-password`
+
+```json
+{ "email": "me@example.com" }
+```
+
+无论邮箱是否存在都返回相同提示。配置 SMTP 后发送 30 分钟一次性链接；未配置时链接写入服务端日志。
+
+### POST `/api/auth/reset-password`
+
+```json
+{ "token": "邮件中的一次性 token", "password": "NewPassw0rd!" }
+```
 
 ### POST `/api/auth/login`
 
@@ -382,7 +414,28 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 
 全部题目答完后返回 `status: "finished"` 与 `standings`。访客对战不写入排行榜，并在结束后清理。
 
+### POST `/api/auth/avatar`
+
+登录用户上传头像，`multipart/form-data` 字段名 `avatar`，最大 2MB。支持 JPG/PNG/GIF/WebP，保存到 `UPLOAD_DIR/avatars/`，返回新的 `/uploads/avatars/...` 地址。
+
+### POST `/api/face-to-face/:matchId/ready`
+
+开始当前玩家下一题的计时（供速度分使用）。玩家二需带 `guestToken`。
+
 ## 5. 管理端（`role=admin`）
+
+### 公告
+
+- `GET /api/admin/announcements`
+- `POST /api/admin/announcements` `{title, content, active, pinned}`
+- `PATCH /api/admin/announcements/:id`
+- `DELETE /api/admin/announcements/:id`
+
+### 安全事件
+
+`GET /api/admin/security-events` 返回请求频率异常、答题速度异常等自动封禁记录。
+
+
 
 ### GET `/api/admin/stats`
 

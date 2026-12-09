@@ -148,7 +148,7 @@ func (h *Hub) register(c *Client) {
 	h.mu.Unlock()
 
 	if old != nil && old != c {
-		old.Close("账号已在其他窗口登录")
+		old.CloseWithCode("账号已在其他窗口登录", 4001)
 	}
 	c.SendJSON(TypeConnected, ConnectedPayload{
 		User:      c.user,

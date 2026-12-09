@@ -29,7 +29,13 @@
 | `ALLOWED_ORIGINS` | localhost | 逗号分隔；`*` 允许全部 |
 | `TRUSTED_PROXIES` | 空 | 反向代理网段/IP，逗号分隔 |
 | `REALTIME_ENABLED` | true | 是否启用在线房间/WebSocket/语音；Vercel 同样支持 |
+| `APP_BASE_URL` | http://localhost:8088 | 密码重置邮件里的站点地址 |
+| `SMTP_HOST` | 空 | 重置密码 SMTP 主机；不配置时链接写入服务端日志 |
+| `SMTP_PORT` | 587 | SMTP 端口 |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | 空 | SMTP 账号 |
+| `MAIL_FROM` | 空 | 发件人 |
 | `WEB_DIST` | 空 | 可选：使用外部前端目录；留空则使用二进制内嵌前端 |
+| `UPLOAD_DIR` | `data/uploads` | 头像上传目录，需可写并持久化 |
 | `GAME_MIN_PLAYERS` | 2 | |
 | `GAME_MAX_PLAYERS` | 6 | |
 | `GAME_DEFAULT_ROUNDS` | 8 | |

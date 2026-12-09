@@ -40,9 +40,14 @@
 - **免登录访客模式**：默认直接进入，可创建/加入房间、练习、面对面 PK；访客战绩不落排行榜，登录后自动保存。
 - **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。
 - **服务端权威**：题目 DTO 不向对局客户端暴露答案；判分、计时、连击、速度加成、名次与成绩持久化均在服务端完成。
+- **统一的得分体系**：房间联机、面对面 PK 采用同一套速度/连击计分公式；练习与对局得分都计入账号总得分。
+- **头像上传**：支持 JPG/PNG/GIF/WebP，保存到本地上传目录，所有位置优先显示用户上传头像。
+- **重复窗口提示**：同一账号打开多个窗口时，旧窗口会收到明确的关闭提示，不会反复重连。
 - **语音优先 P2P**：WebRTC Mesh 直连；9 秒内无法建立或链路失败时自动降级为 WebSocket PCM 服务器中转，也可手动切换。
 - **题库无缝接入**：兼容现有 `works` / `questions` 导入结构与 SHA-1 指纹，不破坏 `extract_pg.py` 的幂等导入。
-- **统一管理**：管理员可管理作品、选择题/输入题、玩家角色与账号状态，并查看实时统计。
+- **公告与邮箱找回**：后台发布大厅公告；账号可绑定邮箱，通过 30 分钟一次性链接重置密码。
+- **安全防护**：请求频率熔断、答题速度异常检测、自动封禁与安全事件记录；管理员可在后台查看。
+- **统一管理**：管理员可管理作品、题目、公告、玩家角色与账号状态，并查看实时统计。
 - **视觉与氛围**：清新明亮的薄荷绿 UI、页面过渡、题卡揭晓动画、倒计时环、彩带动效、Web Audio 音效与双场景背景音乐。
 - **工程化**：前端资源 `go:embed` 单文件交付、嵌入式数据库迁移、分页、限流、JWT 短时 WebSocket 票据、优雅关闭、Docker 多阶段构建、单元测试与协议文档。
 - **响应式**：桌面、平板、手机布局均可用；已实测 390px 宽度无横向溢出。
@@ -149,9 +154,10 @@ Browser A ─────── WebRTC P2P Audio ───────► Browse
 - 服务器计时、自动下一题、掉线不暂停
 - 成绩写入 `matches` / `match_players` / `match_answers`
 - 排行榜、个人对战记录与胜率
-- 单人练习：HTTP + PostgreSQL 会话，立即看答案解析，不影响排行榜
+- 单人练习：HTTP + PostgreSQL 会话，答对得分计入账号总得分，不写入排行榜对局
 - 面对面 PK：左右双栏、同时答题、适配班级大屏与 1920×1080 投影
-- 面对面支持访客直接对战（不保存）；登录双方可用账号对战并计入排行榜
+- 面对面默认访客对战不保存；任一方为正式账号时计入该账号对局轮次与总得分
+- 面对面每题使用与房间相同的速度/连击计分
 - 访客房间对局不写入 `matches`，访客练习完成后即清理
 
 ### 题目
@@ -203,14 +209,14 @@ cp .env.example .env
 编辑 `.env`：
 
 ```env
-DATABASE_URL=postgresql://game:your-password@127.0.0.1:5432/game?sslmode=disable
+DATABASE_URL=postgresql://neondb_owner:<password>@ep-cold-star-bilzov78-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
 JWT_SECRET=至少32位的随机字符串
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=请修改为强密码
 SERVER_ADDR=:8088
 ```
 
-> 开发/测试 `.env` 使用 `127.0.0.1:5432` 的本地 PostgreSQL；迁移已在现有数据库执行，服务启动时会自动记录到 `schema_migrations`。
+> `.env` 当前连接 Neon PostgreSQL；迁移在启动时自动执行并记录到 `schema_migrations`。完整 SQL 已导出到 `backup/latest.sql`，也可导入 1panel 自建库。
 
 ### 3. 启动后端
 
@@ -427,7 +433,10 @@ cd web && npm run lint
 - 手动切换服务器中转后，PCM 音频帧端到端播放无控制台错误；
 - 将 `web/dist` 移走后，单文件二进制仍能正常返回首页与静态资源；
 - 移动端 390px 布局无横向溢出；
-- Vercel 环境返回 `realtimeEnabled=true`，在线房间与语音入口保持开放。
+- Vercel 环境返回 `realtimeEnabled=true`，在线房间与语音入口保持开放；
+- 公告发布/大厅展示、邮箱绑定与一次性密码重置；
+- 请求频率熔断触发自动封禁，安全事件写入后台；
+- Neon 数据库迁移、完整 SQL 导出与 1panel 导入文件。
 
 ## Docker 部署
 
@@ -513,6 +522,32 @@ VITE_WS_URL=wss://api.example.com/ws
 
 并在 Go 服务的 `ALLOWED_ORIGINS` 中加入 Vercel 域名。
 
+## 邮箱与安全配置
+
+密码重置需要配置 SMTP（587 STARTTLS）：
+
+```env
+APP_BASE_URL=https://your-domain.com
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=noreply@example.com
+SMTP_PASSWORD=...
+MAIL_FROM=noreply@example.com
+```
+
+未配置 SMTP 时，重置链接会写入服务端日志，方便本地验证；生产环境请配置发件服务。
+
+账号绑定邮箱需要当前密码。访客不能绑定邮箱。
+
+## 数据库导出（1panel 迁移）
+
+已导出当前 Neon 数据库的完整 SQL：
+
+- [backup/latest.sql](backup/latest.sql)
+- [backup/wenmo-arena-20261209.sql](backup/wenmo-arena-20261209.sql)
+
+包含表结构、迁移记录、账号、题库、对局与公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可。详细步骤见 [backup/README.md](backup/README.md)。
+
 ## 文档索引
 
 - [架构设计](docs/ARCHITECTURE.md)
@@ -522,6 +557,7 @@ VITE_WS_URL=wss://api.example.com/ws
 - [数据库结构](docs/DATABASE.md)
 - [部署运维](docs/DEPLOYMENT.md)
 - [Vercel 部署](docs/VERCEL.md)
+- [1panel 数据迁移](backup/README.md)
 
 ## 安全注意事项
 

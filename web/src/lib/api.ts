@@ -1,5 +1,6 @@
 import type {
   AdminStats,
+  Announcement,
   AuthResponse,
   FaceAnswerResponse,
   FaceState,
@@ -14,6 +15,7 @@ import type {
   PublicConfig,
   Question,
   RoomView,
+  SecurityEvent,
   User,
   Work,
   WSTicket,
@@ -126,6 +128,55 @@ export const api = {
     ),
   leaderboard: (limit = 20) =>
     request<{ items: LeaderboardEntry[] }>(`/leaderboard${query({ limit })}`),
+  announcements: () => request<{ items: Announcement[] }>('/announcements'),
+  uploadAvatar: async (file: File) => {
+    const form = new FormData()
+    form.append('avatar', file)
+    const response = await fetch(`${API_BASE}/auth/avatar`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    })
+    if (!response.ok) {
+      let message = '头像上传失败'
+      try {
+        const data = await response.json()
+        if (typeof data?.error === 'string') message = data.error
+      } catch {
+        /* ignore */
+      }
+      throw new APIError(message, response.status)
+    }
+    return (await response.json()) as { user: User; avatar: string }
+  },
+  bindEmail: (payload: { email: string; password: string }) =>
+    request<{ user: User; verificationSent: boolean }>('/auth/email', {
+      method: 'PATCH',
+      body: payload,
+    }),
+  resendEmailVerification: () =>
+    request<{ ok: boolean; verificationSent: boolean }>('/auth/email/resend', {
+      method: 'POST',
+      body: {},
+    }),
+  verifyEmail: (payload: { token?: string; email?: string; code?: string }) =>
+    request<{ ok: boolean; verified?: boolean }>('/auth/verify-email', {
+      method: 'POST',
+      body: payload,
+      quietAuth: true,
+    }),
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+      quietAuth: true,
+    }),
+  resetPassword: (token: string, password: string) =>
+    request<{ ok: boolean }>('/auth/reset-password', {
+      method: 'POST',
+      body: { token, password },
+      quietAuth: true,
+    }),
 
   register: (payload: { username: string; password: string; nickname: string }) =>
     request<AuthResponse>('/auth/register', { method: 'POST', body: payload, quietAuth: true }),
@@ -176,8 +227,35 @@ export const api = {
     id: string,
     payload: { guestToken?: string; questionId: number; index: number | null; text: string },
   ) => request<FaceAnswerResponse>(`/face-to-face/${id}/answer`, { method: 'POST', body: payload }),
+  readyFaceToFace: (id: string, guestToken?: string) =>
+    request<FaceState>(`/face-to-face/${id}/ready`, {
+      method: 'POST',
+      body: guestToken ? { guestToken } : {},
+    }),
 
   adminStats: () => request<AdminStats>('/admin/stats'),
+  adminAnnouncements: () => request<{ items: Announcement[] }>('/admin/announcements'),
+  createAnnouncement: (payload: {
+    title: string
+    content: string
+    active: boolean
+    pinned: boolean
+  }) =>
+    request<{ announcement: Announcement }>('/admin/announcements', {
+      method: 'POST',
+      body: payload,
+    }),
+  updateAnnouncement: (
+    id: number,
+    payload: { title: string; content: string; active: boolean; pinned: boolean },
+  ) =>
+    request<{ announcement: Announcement }>(`/admin/announcements/${id}`, {
+      method: 'PATCH',
+      body: payload,
+    }),
+  deleteAnnouncement: (id: number) =>
+    request<{ ok: boolean }>(`/admin/announcements/${id}`, { method: 'DELETE' }),
+  securityEvents: () => request<{ items: SecurityEvent[] }>('/admin/security-events'),
   adminWorks: (params: { page?: number; pageSize?: number; search?: string; status?: string }) =>
     request<Page<Work>>(`/admin/works${query(params)}`),
   adminCreateWork: (payload: Partial<Work>) =>

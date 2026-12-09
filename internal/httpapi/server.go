@@ -14,6 +14,7 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
+	"wenmo-arena/internal/mailer"
 	"wenmo-arena/internal/models"
 	"wenmo-arena/internal/store"
 	"wenmo-arena/internal/webui"
@@ -28,6 +29,8 @@ type API struct {
 	router *gin.Engine
 	hub    WSHandler
 	limit  *rateLimiter
+	mail   *mailer.Mailer
+	guard  *requestGuard
 }
 
 // WSHandler 由 realtime.Hub 实现，避免 httpapi 直接依赖房间实现细节。
@@ -46,6 +49,15 @@ func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandl
 		auth:  authSvc,
 		hub:   hub,
 		limit: newRateLimiter(),
+		guard: newRequestGuard(),
+		mail: mailer.New(mailer.Config{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort, TLS: cfg.SMTPTLS,
+			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+			From: cfg.MailFrom, BaseURL: cfg.AppBaseURL,
+		}),
+	}
+	if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
+		log.Printf("创建上传目录失败: %v", err)
 	}
 	a.router = a.buildRouter()
 	return a
@@ -63,6 +75,8 @@ func (a *API) buildRouter() *gin.Engine {
 	}
 	r.MaxMultipartMemory = a.cfg.MaxUploadBytes
 
+	r.Use(a.antiScript())
+
 	r.GET("/api/health", a.health)
 	r.GET("/api/meta", a.meta)
 	r.GET("/api/config", a.publicConfig)
@@ -72,6 +86,7 @@ func (a *API) buildRouter() *gin.Engine {
 	r.GET("/api/works/:id/questions", a.publicQuestions)
 	r.GET("/api/question-types", a.questionTypes)
 	r.GET("/api/leaderboard", a.leaderboard)
+	r.GET("/api/announcements", a.publicAnnouncements)
 	r.GET("/ws", a.hub.HandleWebSocket)
 
 	api := r.Group("/api")
@@ -81,6 +96,12 @@ func (a *API) buildRouter() *gin.Engine {
 			authGroup.POST("/register", a.rateLimit("register", 10, time.Hour), a.register)
 			authGroup.POST("/login", a.rateLimit("login", 30, 10*time.Minute), a.login)
 			authGroup.POST("/guest", a.rateLimit("guest", 60, 10*time.Minute), a.guest)
+			authGroup.PATCH("/email", a.requireAuth(), a.bindEmail)
+			authGroup.POST("/email/resend", a.requireAuth(), a.resendEmailVerification)
+			authGroup.POST("/verify-email", a.rateLimit("verify-email", 30, time.Hour), a.verifyEmail)
+			authGroup.POST("/forgot-password", a.rateLimit("forgot", 10, time.Hour), a.forgotPassword)
+			authGroup.POST("/reset-password", a.rateLimit("reset", 20, time.Hour), a.resetPassword)
+			authGroup.POST("/avatar", a.requireAuth(), a.uploadAvatar)
 			authGroup.GET("/me", a.requireAuth(), a.me)
 			authGroup.POST("/logout", a.requireAuth(), a.logout)
 			authGroup.POST("/ws-ticket", a.requireAuth(), a.wsTicket)
@@ -102,11 +123,17 @@ func (a *API) buildRouter() *gin.Engine {
 			face.POST("/local", a.rateLimit("face-local", 60, 10*time.Minute), a.startLocalFaceMatch)
 			face.GET("/:id", a.getFaceMatch)
 			face.POST("/:id/answer", a.answerFaceMatch)
+			face.POST("/:id/ready", a.readyFaceMatch)
 		}
 
 		admin := api.Group("/admin", a.requireAuth(), a.requireAdmin())
 		{
 			admin.GET("/stats", a.adminStats)
+			admin.GET("/announcements", a.adminAnnouncements)
+			admin.POST("/announcements", a.createAnnouncement)
+			admin.PATCH("/announcements/:id", a.updateAnnouncement)
+			admin.DELETE("/announcements/:id", a.deleteAnnouncement)
+			admin.GET("/security-events", a.securityEvents)
 			admin.GET("/works", a.adminListWorks)
 			admin.POST("/works", a.adminCreateWork)
 			admin.PUT("/works/:id", a.adminUpdateWork)
@@ -120,6 +147,7 @@ func (a *API) buildRouter() *gin.Engine {
 		}
 	}
 
+	r.Static("/uploads", a.cfg.UploadDir)
 	a.mountWeb(r)
 	return r
 }
@@ -246,7 +274,11 @@ func (a *API) requireAuth() gin.HandlerFunc {
 			return
 		}
 		if u.Status != "active" {
-			abort(c, http.StatusForbidden, "账号已被停用")
+			msg := "账号已被停用"
+			if u.BanReason != "" {
+				msg += "：" + u.BanReason
+			}
+			abort(c, http.StatusForbidden, msg)
 			return
 		}
 		c.Set(userContextKey, u)

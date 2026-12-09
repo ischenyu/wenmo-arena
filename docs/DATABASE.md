@@ -185,7 +185,13 @@ works 1 ───────< questions
 
 练习不会写入排行榜。访客练习完成后删除会话；访客面对面在结束后删除 `face_matches`，不写 `matches`。正式账号面对面复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
 
-### 4.9 新增索引
+### 4.9 announcements / password_resets / security_events
+
+- `announcements`：大厅公告，`active`、`pinned`、`created_by`。
+- `password_resets`：一次性密码重置 token 的 SHA-256 哈希、30 分钟过期时间。
+- `security_events`：请求频率、答题速度等异常事件与封禁审计。
+
+### 4.10 新增索引
 
 ```sql
 idx_w_book(book)

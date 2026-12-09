@@ -85,6 +85,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = nextUser
     setAPIToken(nextToken, true)
     cacheUser(nextUser)
+    sessionStorage.removeItem('wenmo.email.reminder')
     initialized.value = true
     // 访客切换到正式账号后必须用新身份重新连接。
     const socket = useSocketStore()

@@ -250,6 +250,10 @@ onMounted(async () => {
             </button>
           </form>
 
+          <p v-if="mode === 'login'" class="forgot-link">
+            <RouterLink to="/forgot-password">忘记密码？</RouterLink>
+          </p>
+
           <p class="switch-hint">
             {{ mode === 'login' ? '还没有账号？' : '已经有账号？' }}
             <button type="button" @click="switchMode(mode === 'login' ? 'register' : 'login')">
@@ -628,6 +632,16 @@ h1 span::after {
   margin: 0.3rem 0 0;
   color: var(--muted);
   font-size: 0.6rem;
+}
+
+.forgot-link {
+  margin: 0.7rem 0 0;
+  text-align: right;
+  font-size: 0.64rem;
+}
+
+.forgot-link a {
+  color: var(--muted);
 }
 
 .switch-hint {

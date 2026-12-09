@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import FreshBackground from '@/components/FreshBackground.vue'
+import EmailReminder from '@/components/EmailReminder.vue'
 import GuestNotice from '@/components/GuestNotice.vue'
 import MusicPlayer from '@/components/MusicPlayer.vue'
 import ToastStack from '@/components/ToastStack.vue'
@@ -28,6 +29,14 @@ const showConnectionBanner = computed(
   () => auth.isLoggedIn && app.realtimeEnabled && !socket.isOpen && route.name !== 'login',
 )
 const showRejoin = computed(() => auth.isLoggedIn && room.room && route.name !== 'room')
+const duplicateHint = ref(false)
+
+function closeDuplicateWindow() {
+  window.close()
+  window.setTimeout(() => {
+    if (!window.closed) duplicateHint.value = true
+  }, 200)
+}
 
 async function handleAuthExpired() {
   const wasGuest = auth.isGuest
@@ -117,6 +126,25 @@ onBeforeUnmount(() => {
   </main>
 
   <GuestNotice />
+  <EmailReminder />
+  <Transition name="fade">
+    <div v-if="socket.duplicate" class="duplicate-mask">
+      <div class="duplicate-card panel">
+        <span class="duplicate-mark">窗</span>
+        <h2>账号已在其他窗口登录</h2>
+        <p>
+          为避免两个窗口同时操作，此窗口的实时连接已断开。请关闭重复窗口，只保留最新打开的那一个。
+        </p>
+        <p v-if="duplicateHint" class="duplicate-hint">
+          浏览器不允许自动关闭时，请手动关闭当前标签页。
+        </p>
+        <div class="duplicate-actions">
+          <button type="button" class="btn" @click="closeDuplicateWindow">关闭此窗口</button>
+        </div>
+      </div>
+    </div>
+  </Transition>
+
   <MusicPlayer v-if="!route.meta.hideMusic" />
   <ToastStack />
 </template>
@@ -126,6 +154,55 @@ main {
   min-height: 100vh;
   position: relative;
   z-index: 2;
+}
+
+.duplicate-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(24, 45, 35, 0.35);
+  backdrop-filter: blur(6px);
+}
+
+.duplicate-card {
+  width: min(430px, 100%);
+  padding: 1.6rem;
+  text-align: center;
+}
+
+.duplicate-mark {
+  width: 48px;
+  height: 48px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff2d9;
+  color: #b07c24;
+  font-weight: 800;
+}
+
+.duplicate-card h2 {
+  margin: 0.7rem 0 0.4rem;
+  font-size: 1.2rem;
+}
+
+.duplicate-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.7;
+}
+
+.duplicate-hint {
+  margin-top: 0.6rem !important;
+  color: #a3782b !important;
+}
+
+.duplicate-actions {
+  margin-top: 1rem;
 }
 
 .rejoin-banner {
@@ -200,6 +277,55 @@ main {
 }
 
 @media (max-width: 800px) {
+  .duplicate-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(24, 45, 35, 0.35);
+    backdrop-filter: blur(6px);
+  }
+
+  .duplicate-card {
+    width: min(430px, 100%);
+    padding: 1.6rem;
+    text-align: center;
+  }
+
+  .duplicate-mark {
+    width: 48px;
+    height: 48px;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 14px;
+    background: #fff2d9;
+    color: #b07c24;
+    font-weight: 800;
+  }
+
+  .duplicate-card h2 {
+    margin: 0.7rem 0 0.4rem;
+    font-size: 1.2rem;
+  }
+
+  .duplicate-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.7rem;
+    line-height: 1.7;
+  }
+
+  .duplicate-hint {
+    margin-top: 0.6rem !important;
+    color: #a3782b !important;
+  }
+
+  .duplicate-actions {
+    margin-top: 1rem;
+  }
+
   .rejoin-banner {
     left: 10px;
     right: auto;

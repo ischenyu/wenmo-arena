@@ -69,8 +69,9 @@ func (s *Store) CreateFaceMatch(ctx context.Context, hostID, guestID int64, gues
 		return models.FaceMatch{}, err
 	}
 	_, err = s.Pool.Exec(ctx, `INSERT INTO face_matches
-		(id, host_user_id, guest_user_id, guest_token, question_ids, assignments, answers)
-		VALUES($1,$2,$3,$4,$5,$6,'[]'::jsonb)`, id, hostID, guestID, guestToken, questionIDs, assignmentJSON)
+		(id, host_user_id, guest_user_id, guest_token, question_ids, assignments, answers,
+		 host_question_started_at, guest_question_started_at)
+		VALUES($1,$2,$3,$4,$5,$6,'[]'::jsonb,now(),now())`, id, hostID, guestID, guestToken, questionIDs, assignmentJSON)
 	if err != nil {
 		return models.FaceMatch{}, err
 	}
@@ -87,11 +88,11 @@ func (s *Store) GetFaceMatch(ctx context.Context, id string, hostID int64) (mode
 	var finished *time.Time
 	err := s.Pool.QueryRow(ctx, `SELECT id, host_user_id, guest_user_id, guest_token,
 		question_ids, assignments, answers, host_score, guest_score, host_correct, guest_correct,
-		current_index, status, started_at, finished_at
+		current_index, status, started_at, finished_at, host_question_started_at, guest_question_started_at
 		FROM face_matches WHERE id=$1 AND host_user_id=$2`, id, hostID).
 		Scan(&m.ID, &m.HostUserID, &m.GuestUserID, &m.GuestToken, &m.QuestionIDs,
 			&assignmentsRaw, &answersRaw, &m.HostScore, &m.GuestScore, &m.HostCorrect, &m.GuestCorrect,
-			&m.CurrentIndex, &m.Status, &m.StartedAt, &finished)
+			&m.CurrentIndex, &m.Status, &m.StartedAt, &finished, &m.HostQuestionStartedAt, &m.GuestQuestionStartedAt)
 	if err != nil {
 		return m, mapErr(err)
 	}
@@ -122,11 +123,11 @@ func (s *Store) MutateFaceMatch(ctx context.Context, id string, hostID int64, mu
 	var finished *time.Time
 	err = tx.QueryRow(ctx, `SELECT id, host_user_id, guest_user_id, guest_token,
 		question_ids, assignments, answers, host_score, guest_score, host_correct, guest_correct,
-		current_index, status, started_at, finished_at
+		current_index, status, started_at, finished_at, host_question_started_at, guest_question_started_at
 		FROM face_matches WHERE id=$1 AND host_user_id=$2 FOR UPDATE`, id, hostID).
 		Scan(&m.ID, &m.HostUserID, &m.GuestUserID, &m.GuestToken, &m.QuestionIDs,
 			&assignmentsRaw, &answersRaw, &m.HostScore, &m.GuestScore, &m.HostCorrect, &m.GuestCorrect,
-			&m.CurrentIndex, &m.Status, &m.StartedAt, &finished)
+			&m.CurrentIndex, &m.Status, &m.StartedAt, &finished, &m.HostQuestionStartedAt, &m.GuestQuestionStartedAt)
 	if err != nil {
 		return m, mapErr(err)
 	}
@@ -149,8 +150,10 @@ func (s *Store) MutateFaceMatch(ctx context.Context, id string, hostID int64, mu
 		return m, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE face_matches SET answers=$2, host_score=$3, guest_score=$4,
-		host_correct=$5, guest_correct=$6, status=$7, finished_at=$8, updated_at=now()
-		WHERE id=$1`, m.ID, raw, m.HostScore, m.GuestScore, m.HostCorrect, m.GuestCorrect, m.Status, m.FinishedAt)
+		host_correct=$5, guest_correct=$6, status=$7, finished_at=$8,
+		host_question_started_at=$9, guest_question_started_at=$10, updated_at=now()
+		WHERE id=$1`, m.ID, raw, m.HostScore, m.GuestScore, m.HostCorrect, m.GuestCorrect, m.Status, m.FinishedAt,
+		m.HostQuestionStartedAt, m.GuestQuestionStartedAt)
 	if err != nil {
 		return m, err
 	}
@@ -158,6 +161,23 @@ func (s *Store) MutateFaceMatch(ctx context.Context, id string, hostID int64, mu
 		return m, err
 	}
 	return m, nil
+}
+
+// ReadyFaceSide starts the answer timer for one player's current question.
+func (s *Store) ReadyFaceSide(ctx context.Context, id string, hostID int64, side string) (bool, error) {
+	var tag interface{ RowsAffected() int64 }
+	var err error
+	if side == "host" {
+		tag, err = s.Pool.Exec(ctx, `UPDATE face_matches SET host_question_started_at=now(), updated_at=now()
+			WHERE id=$1 AND host_user_id=$2 AND status='playing'`, id, hostID)
+	} else {
+		tag, err = s.Pool.Exec(ctx, `UPDATE face_matches SET guest_question_started_at=now(), updated_at=now()
+			WHERE id=$1 AND host_user_id=$2 AND status='playing'`, id, hostID)
+	}
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // SaveFaceAnswer appends an answer to the current question. It only succeeds if

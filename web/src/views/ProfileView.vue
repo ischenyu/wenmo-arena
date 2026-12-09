@@ -21,6 +21,12 @@ const loadingHistory = ref(true)
 const editOpen = ref(false)
 const saving = ref(false)
 const form = reactive({ nickname: auth.user?.nickname || '', avatar: auth.user?.avatar || '' })
+const emailForm = reactive({ email: auth.user?.email || '', password: '', code: '' })
+const bindingEmail = ref(false)
+const emailVerifying = ref(false)
+const emailResending = ref(false)
+const emailSent = ref(false)
+const uploadingAvatar = ref(false)
 
 const winRate = computed(() => {
   const played = auth.user?.gamesPlayed || 0
@@ -85,6 +91,78 @@ async function saveProfile() {
     ui.error(error instanceof Error ? error.message : '保存失败')
   } finally {
     saving.value = false
+  }
+}
+
+async function bindEmail() {
+  if (!emailForm.email.trim() || !emailForm.password) {
+    ui.warning('请填写邮箱和当前密码')
+    return
+  }
+  bindingEmail.value = true
+  try {
+    await api.bindEmail({ email: emailForm.email.trim(), password: emailForm.password })
+    await auth.refresh()
+    emailForm.password = ''
+    emailForm.code = ''
+    emailSent.value = true
+    ui.success('验证码已发送到邮箱，请查收并完成验证')
+  } catch (error) {
+    ui.error(error instanceof Error ? error.message : '邮箱绑定失败')
+  } finally {
+    bindingEmail.value = false
+  }
+}
+
+async function verifyEmailCode() {
+  if (emailForm.code.trim().length !== 6) {
+    ui.warning('请输入 6 位验证码')
+    return
+  }
+  emailVerifying.value = true
+  try {
+    await api.verifyEmail({
+      email: auth.user?.email || emailForm.email.trim(),
+      code: emailForm.code.trim(),
+    })
+    await auth.refresh()
+    emailSent.value = false
+    ui.success('邮箱验证成功')
+  } catch (error) {
+    ui.error(error instanceof Error ? error.message : '验证码验证失败')
+  } finally {
+    emailVerifying.value = false
+  }
+}
+
+async function resendEmailCode() {
+  emailResending.value = true
+  try {
+    await api.resendEmailVerification()
+    emailSent.value = true
+    ui.success('新的验证码已发送')
+  } catch (error) {
+    ui.error(error instanceof Error ? error.message : '验证码发送失败')
+  } finally {
+    emailResending.value = false
+  }
+}
+
+async function onAvatarFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  uploadingAvatar.value = true
+  try {
+    const data = await api.uploadAvatar(file)
+    await auth.refresh()
+    form.avatar = data.avatar
+    ui.success('头像已更新')
+  } catch (error) {
+    ui.error(error instanceof Error ? error.message : '头像上传失败')
+  } finally {
+    uploadingAvatar.value = false
+    input.value = ''
   }
 }
 
@@ -178,6 +256,74 @@ onMounted(async () => {
           </div>
         </div>
       </header>
+
+      <div v-if="auth.isMember" id="email" class="email-panel panel">
+        <div class="email-info">
+          <span class="eyebrow">账号安全</span>
+          <h3>
+            {{
+              auth.user?.emailVerifiedAt
+                ? '邮箱已验证'
+                : auth.user?.email
+                  ? '邮箱待验证'
+                  : '绑定邮箱，方便找回密码'
+            }}
+          </h3>
+          <p v-if="auth.user?.email">
+            当前邮箱：{{ auth.user.email }}
+            <span v-if="auth.user.emailVerifiedAt" class="verified-badge">已验证</span>
+            <span v-else class="pending-badge">待验证</span>
+          </p>
+          <p v-else>绑定后会向邮箱发送验证码和验证链接，验证通过后才能用于找回密码。</p>
+        </div>
+        <div class="email-form-wrap">
+          <div class="email-form">
+            <input
+              v-model="emailForm.email"
+              type="email"
+              maxlength="254"
+              placeholder="you@example.com"
+            />
+            <input
+              v-model="emailForm.password"
+              type="password"
+              maxlength="72"
+              placeholder="当前密码"
+              autocomplete="current-password"
+            />
+            <button type="button" class="btn btn-sm" :disabled="bindingEmail" @click="bindEmail">
+              {{ bindingEmail ? '发送中…' : auth.user?.email ? '更新并验证' : '绑定邮箱' }}
+            </button>
+          </div>
+          <div v-if="auth.user?.email && !auth.user?.emailVerifiedAt" class="email-verify-row">
+            <input
+              v-model="emailForm.code"
+              maxlength="6"
+              inputmode="numeric"
+              placeholder="6 位验证码"
+            />
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="emailVerifying"
+              @click="verifyEmailCode"
+            >
+              {{ emailVerifying ? '验证中…' : '验证邮箱' }}
+            </button>
+            <button
+              type="button"
+              class="email-resend"
+              :disabled="emailResending"
+              @click="resendEmailCode"
+            >
+              {{ emailResending ? '发送中…' : '重新发送' }}
+            </button>
+          </div>
+          <p v-if="emailSent" class="email-sent-hint">
+            验证码已发送，请检查收件箱和垃圾邮件；也可以在邮件中直接点击验证链接。
+          </p>
+        </div>
+      </div>
 
       <div v-if="auth.isGuest" class="guest-profile-bar">
         <span class="guest-profile-mark">访</span>
@@ -308,7 +454,21 @@ onMounted(async () => {
           <input id="nickname" v-model="form.nickname" maxlength="24" placeholder="2-24 个字符" />
         </div>
         <div class="field">
-          <label for="avatar">头像 URL（可选）</label>
+          <label>上传头像</label>
+          <label class="avatar-upload">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              :disabled="uploadingAvatar"
+              @change="onAvatarFile"
+            />
+            <span>{{
+              uploadingAvatar ? '上传中…' : '选择图片（JPG / PNG / GIF / WebP，2MB 内）'
+            }}</span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="avatar">或填写头像 URL（可选）</label>
           <input id="avatar" v-model="form.avatar" maxlength="512" placeholder="https://…" />
           <span class="hint">留空就用昵称首字生成彩色头像。</span>
         </div>
@@ -445,6 +605,112 @@ onMounted(async () => {
 .profile-stats span {
   color: var(--muted);
   font-size: 0.56rem;
+}
+
+.email-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.8rem 0 1rem;
+  padding: 0.8rem 1rem;
+}
+
+.email-panel h3 {
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+}
+
+.email-panel p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.email-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.email-form input {
+  width: 170px;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fbfdfb;
+  font-size: 0.66rem;
+}
+
+@media (max-width: 760px) {
+  .email-panel {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .email-form {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .email-form input {
+    flex: 1;
+    min-width: 140px;
+  }
+}
+
+.email-info {
+  min-width: 0;
+}
+
+.verified-badge,
+.pending-badge {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.52rem;
+}
+
+.verified-badge {
+  background: #eaf9f2;
+  color: #0f9d79;
+}
+
+.pending-badge {
+  background: #fff2d9;
+  color: #b07c24;
+}
+
+.email-form-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.email-verify-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.email-verify-row input {
+  width: 120px;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fbfdfb;
+  font-size: 0.66rem;
+  letter-spacing: 0.15em;
+}
+
+.email-resend {
+  color: var(--muted);
+  font-size: 0.6rem;
+}
+
+.email-sent-hint {
+  color: #8a7148 !important;
+  font-size: 0.58rem !important;
 }
 
 .guest-chip {
@@ -780,6 +1046,22 @@ onMounted(async () => {
   letter-spacing: 0.08em;
 }
 
+.avatar-upload {
+  display: flex;
+  align-items: center;
+  padding: 0.6rem 0.7rem;
+  border: 1px dashed rgba(18, 163, 124, 0.28);
+  border-radius: 8px;
+  background: #f4fcf7;
+  color: #0f9d79;
+  font-size: 0.64rem;
+  cursor: pointer;
+}
+
+.avatar-upload input {
+  display: none;
+}
+
 .edit-form {
   display: flex;
   flex-direction: column;
@@ -795,6 +1077,58 @@ onMounted(async () => {
 }
 
 @media (max-width: 980px) {
+  .email-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0.8rem 0 1rem;
+    padding: 0.8rem 1rem;
+  }
+
+  .email-panel h3 {
+    margin: 0.2rem 0;
+    font-size: 0.9rem;
+  }
+
+  .email-panel p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.62rem;
+  }
+
+  .email-form {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .email-form input {
+    width: 170px;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #fbfdfb;
+    font-size: 0.66rem;
+  }
+
+  @media (max-width: 760px) {
+    .email-panel {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .email-form {
+      width: 100%;
+      flex-wrap: wrap;
+    }
+
+    .email-form input {
+      flex: 1;
+      min-width: 140px;
+    }
+  }
+
   .guest-chip {
     background: #fff5e2 !important;
     color: #a3782b !important;

@@ -30,6 +30,9 @@ router.afterEach((to) => {
   const titles: Record<string, string> = {
     home: '游戏大厅',
     login: '登录',
+    'forgot-password': '找回密码',
+    'verify-email': '验证邮箱',
+    'reset-password': '重置密码',
     room: '答题房间',
     practice: '单人练习',
     face: '面对面 PK',

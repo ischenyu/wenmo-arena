@@ -4,18 +4,22 @@ import "time"
 
 // User 对外暴露的用户信息，绝不包含 password_hash。
 type User struct {
-	ID          int64      `json:"id"`
-	Username    string     `json:"username"`
-	Nickname    string     `json:"nickname"`
-	Role        string     `json:"role"`
-	Status      string     `json:"status"`
-	Avatar      string     `json:"avatar"`
-	TotalScore  int64      `json:"totalScore"`
-	GamesPlayed int        `json:"gamesPlayed"`
-	Wins        int        `json:"wins"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
-	IsGuest     bool       `json:"isGuest"`
+	ID            int64      `json:"id"`
+	Username      string     `json:"username"`
+	Nickname      string     `json:"nickname"`
+	Role          string     `json:"role"`
+	Status        string     `json:"status"`
+	Avatar        string     `json:"avatar"`
+	TotalScore    int64      `json:"totalScore"`
+	GamesPlayed   int        `json:"gamesPlayed"`
+	Wins          int        `json:"wins"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	LastLoginAt   *time.Time `json:"lastLoginAt,omitempty"`
+	IsGuest       bool       `json:"isGuest"`
+	Email         string     `json:"email,omitempty"`
+	EmailVerified *time.Time `json:"emailVerifiedAt,omitempty"`
+	BanReason     string     `json:"banReason,omitempty"`
+	BannedAt      *time.Time `json:"bannedAt,omitempty"`
 }
 
 // UserWithSecret 仅用于认证流程，不下发到客户端。

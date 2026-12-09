@@ -14,6 +14,8 @@ services:
       SERVER_ADDR: :8080
     ports:
       - "${HOST_PORT:-8088}:8080"
+    volumes:
+      - ./data:/app/data
     logging:
       driver: json-file
       options:

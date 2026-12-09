@@ -7,7 +7,7 @@ import { useRoomStore } from '@/stores/room'
 import { useSocketStore } from '@/lib/socket'
 import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
-import type { LeaderboardEntry, MetaStats, Question, RoomConfig, Work } from '@/types'
+import type { Announcement, LeaderboardEntry, MetaStats, Question, RoomConfig, Work } from '@/types'
 import SealLogo from '@/components/SealLogo.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import RoomSettingsForm from '@/components/RoomSettingsForm.vue'
@@ -20,6 +20,7 @@ const auth = useAuthStore()
 const room = useRoomStore()
 const socket = useSocketStore()
 const app = useAppStore()
+const announcements = ref<Announcement[]>([])
 const ui = useUIStore()
 
 const meta = ref<MetaStats>({ works: 0, questions: 0, players: 0, matches: 0, online: 0 })
@@ -148,6 +149,10 @@ onMounted(async () => {
   navigateIfRoomCreated()
   await app.load()
   if (app.realtimeEnabled) room.requestRoomList()
+  api
+    .announcements()
+    .then((data) => (announcements.value = data.items))
+    .catch(() => undefined)
   try {
     const [metaData, workData, board, types] = await Promise.all([
       api.meta(),
@@ -182,6 +187,16 @@ watch(
 <template>
   <div class="page home-page">
     <div class="container">
+      <aside v-if="announcements.length" class="announcement-strip">
+        <span class="announcement-mark">公告</span>
+        <div class="announcement-list">
+          <div v-for="item in announcements.slice(0, 3)" :key="item.id">
+            <strong>{{ item.title }}</strong>
+            <p>{{ item.content }}</p>
+          </div>
+        </div>
+      </aside>
+
       <section class="hero">
         <div class="hero-copy">
           <div class="hero-kicker">
@@ -484,6 +499,48 @@ watch(
 <style scoped>
 .home-page {
   padding-top: calc(var(--header-h) + 2.2rem);
+}
+
+.announcement-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin: 0.2rem 0 0.8rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(32, 189, 149, 0.22);
+  border-radius: 12px;
+  background: #f2fcf7;
+}
+
+.announcement-mark {
+  flex: none;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  background: #dff7eb;
+  color: #087f63;
+  font-size: 0.55rem;
+  font-weight: 800;
+}
+
+.announcement-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.announcement-list strong {
+  display: block;
+  color: #24523f;
+  font-size: 0.68rem;
+}
+
+.announcement-list p {
+  margin: 0.08rem 0 0;
+  color: #5f7d6c;
+  font-size: 0.62rem;
+  line-height: 1.5;
+  white-space: pre-line;
 }
 
 .hero {
@@ -1189,6 +1246,48 @@ watch(
 }
 
 @media (max-width: 1050px) {
+  .announcement-strip {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    margin: 0.2rem 0 0.8rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid rgba(32, 189, 149, 0.22);
+    border-radius: 12px;
+    background: #f2fcf7;
+  }
+
+  .announcement-mark {
+    flex: none;
+    padding: 0.2rem 0.5rem;
+    border-radius: 5px;
+    background: #dff7eb;
+    color: #087f63;
+    font-size: 0.55rem;
+    font-weight: 800;
+  }
+
+  .announcement-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
+  .announcement-list strong {
+    display: block;
+    color: #24523f;
+    font-size: 0.68rem;
+  }
+
+  .announcement-list p {
+    margin: 0.08rem 0 0;
+    color: #5f7d6c;
+    font-size: 0.62rem;
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+
   .hero {
     grid-template-columns: 1fr;
     min-height: 0;

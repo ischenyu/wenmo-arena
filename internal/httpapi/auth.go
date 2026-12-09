@@ -136,7 +136,11 @@ func (a *API) login(c *gin.Context) {
 		return
 	}
 	if u.Status != "active" {
-		abort(c, http.StatusForbidden, "账号已被停用，请联系管理员")
+		msg := "账号已被停用，请联系管理员"
+		if u.BanReason != "" {
+			msg += "：" + u.BanReason
+		}
+		abort(c, http.StatusForbidden, msg)
 		return
 	}
 	token, exp, err := a.auth.IssueAccessToken(u.ID, u.Username, u.Role)

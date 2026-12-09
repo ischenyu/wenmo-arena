@@ -11,6 +11,10 @@ export interface User {
   createdAt?: string
   lastLoginAt?: string
   isGuest?: boolean
+  email?: string
+  emailVerifiedAt?: string
+  banReason?: string
+  bannedAt?: string
 }
 
 export interface Work {
@@ -361,4 +365,23 @@ export interface AuthResponse {
 export interface ICEConfig {
   iceServers: RTCIceServer[]
   relayFallback: boolean
+}
+
+export interface Announcement {
+  id: number
+  title: string
+  content: string
+  active: boolean
+  pinned: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SecurityEvent {
+  id: number
+  userId?: number
+  kind: string
+  detail: string
+  ip: string
+  createdAt: string
 }

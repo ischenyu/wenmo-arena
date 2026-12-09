@@ -4,18 +4,20 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"wenmo-arena/internal/models"
 )
 
-const userColumns = `id, username, nickname, role, status, avatar, total_score, games_played, wins, created_at, last_login_at, is_guest`
+const userColumns = `id, username, nickname, role, status, avatar, total_score, games_played, wins, created_at, last_login_at, is_guest, COALESCE(email,''), email_verified_at, ban_reason, banned_at`
 
 func scanUser(row interface {
 	Scan(dest ...any) error
 }) (models.User, error) {
 	var u models.User
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest)
+		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
+		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt)
 	return u, err
 }
 
@@ -24,7 +26,8 @@ func scanUserWithSecret(row interface {
 }) (models.UserWithSecret, error) {
 	var u models.UserWithSecret
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest, &u.PasswordHash)
+		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
+		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt, &u.PasswordHash)
 	return u, err
 }
 
@@ -72,6 +75,78 @@ func (s *Store) UpdateProfile(ctx context.Context, id int64, nickname, avatar st
 	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET nickname=$2, avatar=$3 WHERE id=$1
 		RETURNING `+userColumns, id, nickname, avatar))
 	return u, mapErr(err)
+}
+
+func (s *Store) SetEmail(ctx context.Context, userID int64, email string) (models.User, error) {
+	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET email=NULLIF($2,''), email_verified_at=NULL WHERE id=$1
+		RETURNING `+userColumns, userID, strings.ToLower(strings.TrimSpace(email))))
+	if IsUniqueViolation(err) {
+		return models.User{}, ErrConflict
+	}
+	return u, mapErr(err)
+}
+
+func (s *Store) GetUserIDByEmail(ctx context.Context, email string) (int64, error) {
+	var id int64
+	err := s.Pool.QueryRow(ctx, `SELECT id FROM users WHERE lower(email)=lower($1) AND status='active' AND is_guest=false AND email_verified_at IS NOT NULL`, strings.TrimSpace(email)).Scan(&id)
+	return id, mapErr(err)
+}
+
+func (s *Store) CreatePasswordReset(ctx context.Context, id string, userID int64, tokenHash string, expiresAt time.Time) error {
+	_, err := s.Pool.Exec(ctx, `INSERT INTO password_resets(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,$4)`, id, userID, tokenHash, expiresAt)
+	return err
+}
+
+// ResetPassword consumes a one-time reset token and updates the password.
+func (s *Store) ResetPassword(ctx context.Context, tokenHash, passwordHash string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var userID int64
+	err = tx.QueryRow(ctx, `SELECT user_id FROM password_resets
+		WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`, tokenHash).Scan(&userID)
+	if err != nil {
+		return mapErr(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash=$2 WHERE id=$1`, userID, passwordHash); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE password_resets SET used_at=now() WHERE token_hash=$1`, tokenHash); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Store) DisableUser(ctx context.Context, userID int64, reason string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE users SET status='disabled', ban_reason=$2, banned_at=now() WHERE id=$1 AND is_guest=false`, userID, reason)
+	return err
+}
+
+func (s *Store) RecordSecurityEvent(ctx context.Context, userID *int64, kind, detail, ip string) error {
+	_, err := s.Pool.Exec(ctx, `INSERT INTO security_events(user_id,kind,detail,ip) VALUES($1,$2,$3,$4)`, userID, kind, detail, ip)
+	return err
+}
+
+func (s *Store) SecurityEvents(ctx context.Context, limit int) ([]models.SecurityEvent, error) {
+	if limit < 1 || limit > 100 {
+		limit = 30
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT id,user_id,kind,detail,ip,created_at FROM security_events ORDER BY created_at DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]models.SecurityEvent, 0, limit)
+	for rows.Next() {
+		var e models.SecurityEvent
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Kind, &e.Detail, &e.IP, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 // SeedAdmin 在管理员不存在时创建默认管理员；不会覆盖已有密码。
@@ -126,7 +201,9 @@ func (s *Store) ListUsers(ctx context.Context, search string, page, pageSize int
 func (s *Store) AdminUpdateUser(ctx context.Context, id int64, role, status string) (models.User, error) {
 	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET
 		role=COALESCE(NULLIF($2,''), role),
-		status=COALESCE(NULLIF($3,''), status)
+		status=COALESCE(NULLIF($3,''), status),
+		ban_reason=CASE WHEN $3='active' THEN '' ELSE ban_reason END,
+		banned_at=CASE WHEN $3='active' THEN NULL ELSE banned_at END
 		WHERE id=$1 RETURNING `+userColumns, id, role, status))
 	return u, mapErr(err)
 }
@@ -137,7 +214,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.Leaderboar
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT id, username, nickname, avatar, total_score,
 		games_played, wins FROM users
-		WHERE status='active' AND is_guest=false AND games_played > 0
+		WHERE status='active' AND is_guest=false AND (games_played > 0 OR total_score > 0)
 		ORDER BY total_score DESC, wins DESC, id ASC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -196,4 +273,17 @@ func (s *Store) AdminStats(ctx context.Context) (models.AdminStats, error) {
 		(SELECT count(*) FROM users WHERE is_guest=false AND last_login_at >= now() - interval '24 hours')`).
 		Scan(&st.Users, &st.Works, &st.Questions, &st.Matches, &st.ActiveToday)
 	return st, err
+}
+
+func (s *Store) UpdateAvatar(ctx context.Context, userID int64, avatar string) (models.User, error) {
+	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET avatar=$2 WHERE id=$1 RETURNING `+userColumns, userID, avatar))
+	return u, mapErr(err)
+}
+
+func (s *Store) AddUserScore(ctx context.Context, userID int64, points int) error {
+	if points <= 0 {
+		return nil
+	}
+	_, err := s.Pool.Exec(ctx, `UPDATE users SET total_score=total_score+$2 WHERE id=$1 AND is_guest=false`, userID, points)
+	return err
 }

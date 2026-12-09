@@ -147,12 +147,14 @@ func mustEnvelope(msgType string, payload any) []byte {
 	return data
 }
 
-func (c *Client) Close(reason string) {
+func (c *Client) Close(reason string) { c.CloseWithCode(reason, websocket.CloseNormalClosure) }
+
+func (c *Client) CloseWithCode(reason string, code int) {
 	c.closeOnce.Do(func() {
 		close(c.done)
 		if reason != "" {
 			_ = c.conn.WriteControl(websocket.CloseMessage,
-				websocket.FormatCloseMessage(websocket.CloseNormalClosure, reason),
+				websocket.FormatCloseMessage(code, reason),
 				time.Now().Add(time.Second))
 		}
 		_ = c.conn.Close()

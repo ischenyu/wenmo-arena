@@ -24,8 +24,10 @@ RUN apk add --no-cache ca-certificates tzdata wget \
     && adduser -D -u 10001 -h /app wenmo
 WORKDIR /app
 COPY --from=backend /out/wenmo-arena /app/wenmo-arena
+RUN mkdir -p /app/data/uploads && chown -R wenmo:wenmo /app/data
 ENV APP_ENV=production \
-    SERVER_ADDR=:8080
+    SERVER_ADDR=:8080 \
+    UPLOAD_DIR=/app/data/uploads
 USER wenmo
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=4s --start-period=12s --retries=3 \

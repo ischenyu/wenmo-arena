@@ -2,8 +2,8 @@ package realtime
 
 import (
 	"context"
+	"fmt"
 	"log"
-	"math"
 	"math/rand/v2"
 	"sort"
 	"strings"
@@ -467,13 +467,7 @@ func (r *Room) finishQuestion(gen int) {
 			}
 			res.Correct = correct
 			if correct {
-				ratio := 1.0 - float64(sub.ElapsedMS)/float64(durationMS)
-				if ratio < 0 {
-					ratio = 0
-				}
-				speed := int(math.Round(ratio * 45))
-				streakBonus := minInt(p.Streak, 4) * 10
-				points := 100 + speed + mq.Question.Difficulty*10 + streakBonus
+				points, speed, streakBonus := quiz.Score(mq.Question.Difficulty, sub.ElapsedMS, durationMS, p.Streak)
 				res.SpeedBonus = speed
 				res.StreakBonus = streakBonus
 				res.Points = points
@@ -588,6 +582,33 @@ func (r *Room) finishGame() {
 		QuestionCount: len(g.Questions), SecondsPerQuestion: g.Seconds,
 		Config: r.cfg, StartedAt: g.StartedAt, EndedAt: time.Now(),
 		Players: players, Answers: g.Records,
+	}
+	// 异常答题速度：短时间内连续秒答且正确率极高，视为脚本行为并封禁。
+	for _, p := range r.players {
+		if p.User.IsGuest {
+			continue
+		}
+		fast, correct, totalMS := 0, 0, 0
+		for _, rec := range g.Records {
+			if rec.UserID != p.User.ID || !rec.Correct {
+				continue
+			}
+			correct++
+			totalMS += rec.ElapsedMS
+			if rec.ElapsedMS < 220 {
+				fast++
+			}
+		}
+		if fast >= 5 || (correct >= 6 && totalMS/correct < 400) {
+			userID := p.User.ID
+			detail := fmt.Sprintf("fast=%d correct=%d avg=%dms", fast, correct, totalMS/maxInt(correct, 1))
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = r.hub.store.DisableUser(ctx, userID, "答题速度异常，疑似脚本")
+				_ = r.hub.store.RecordSecurityEvent(ctx, &userID, "cheat_speed", detail, "")
+			}()
+		}
 	}
 	r.status = "waiting"
 	r.game = nil
@@ -844,6 +865,13 @@ func (r *Room) syncSlotsLocked() {
 	for i, p := range r.players {
 		p.VoiceSlot = i
 	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func minInt(a, b int) int {

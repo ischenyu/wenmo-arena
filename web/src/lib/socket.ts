@@ -12,6 +12,7 @@ export const useSocketStore = defineStore('socket', () => {
   const serverNow = ref(Date.now())
   const clockOffset = ref(0)
   const lastError = ref('')
+  const duplicate = ref(false)
 
   const socket = shallowRef<WebSocket | null>(null)
   const handlers = new Map<string, Set<Handler>>()
@@ -84,6 +85,7 @@ export const useSocketStore = defineStore('socket', () => {
       ws.onopen = () => {
         status.value = 'open'
         lastError.value = ''
+        duplicate.value = false
         reconnectAttempt = 0
         resolveConnect?.()
         resolveConnect = null
@@ -132,6 +134,10 @@ export const useSocketStore = defineStore('socket', () => {
         stopHeartbeat()
         socket.value = null
         if (status.value !== 'closed') status.value = 'closed'
+        if (event.code === 4001) {
+          duplicate.value = true
+          emit('duplicate', { code: event.code, reason: event.reason }, Date.now())
+        }
         emit('close', { code: event.code, reason: event.reason }, Date.now())
         if (connectPromise) {
           const reject = rejectConnect
@@ -140,7 +146,7 @@ export const useSocketStore = defineStore('socket', () => {
           rejectConnect = null
           reject?.(new Error(event.reason || '连接已关闭'))
         }
-        if (!manualClose) scheduleReconnect()
+        if (!manualClose && event.code !== 4001) scheduleReconnect()
       }
     } catch (error) {
       status.value = 'closed'
@@ -213,6 +219,7 @@ export const useSocketStore = defineStore('socket', () => {
 
   return {
     status,
+    duplicate,
     latency,
     isOpen,
     lastError,

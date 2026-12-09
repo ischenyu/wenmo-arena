@@ -176,15 +176,25 @@ async function submit(side: Side) {
   }
 }
 
-function next(side: Side) {
-  if (side === 'host') {
-    hostResult.value = null
-    hostRevealQuestion.value = null
-  } else {
-    guestResult.value = null
-    guestRevealQuestion.value = null
+async function next(side: Side) {
+  if (!state.value) return
+  try {
+    const data = await api.readyFaceToFace(
+      state.value.matchId,
+      side === 'guest' ? guestToken.value : undefined,
+    )
+    state.value = data
+    if (side === 'host') {
+      hostResult.value = null
+      hostRevealQuestion.value = null
+    } else {
+      guestResult.value = null
+      guestRevealQuestion.value = null
+    }
+    sfx.click()
+  } catch (error) {
+    ui.error(error instanceof Error ? error.message : '下一题加载失败')
   }
-  sfx.click()
 }
 
 function clearResults() {
@@ -200,6 +210,7 @@ function showFinal() {
   if (!finished.value) return
   phase.value = 'result'
   sessionStorage.removeItem(STORAGE_KEY)
+  void auth.refresh()
 }
 
 function reset() {
