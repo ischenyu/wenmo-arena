@@ -20,7 +20,7 @@ const history = ref<MatchHistory[]>([])
 const loadingHistory = ref(true)
 const editOpen = ref(false)
 const saving = ref(false)
-const form = reactive({ nickname: auth.user?.nickname || '', avatar: auth.user?.avatar || '' })
+const form = reactive({ nickname: auth.user?.nickname || '' })
 const emailForm = reactive({ email: auth.user?.email || '', password: '', code: '' })
 const bindingEmail = ref(false)
 const emailVerifying = ref(false)
@@ -73,7 +73,6 @@ const achievements = computed(() => [
 
 function openEdit() {
   form.nickname = auth.user?.nickname || ''
-  form.avatar = auth.user?.avatar || ''
   editOpen.value = true
 }
 
@@ -84,7 +83,7 @@ async function saveProfile() {
   }
   saving.value = true
   try {
-    await auth.updateProfile(form.nickname.trim(), form.avatar.trim())
+    await auth.updateProfile(form.nickname.trim())
     editOpen.value = false
     ui.success('昵称已更新')
   } catch (error) {
@@ -154,9 +153,8 @@ async function onAvatarFile(event: Event) {
   if (!file) return
   uploadingAvatar.value = true
   try {
-    const data = await api.uploadAvatar(file)
+    await api.uploadAvatar(file)
     await auth.refresh()
-    form.avatar = data.avatar
     ui.success('头像已更新')
   } catch (error) {
     ui.error(error instanceof Error ? error.message : '头像上传失败')
@@ -219,6 +217,9 @@ onMounted(async () => {
               <span v-else class="chip">玩家</span>
             </div>
             <span class="username">@{{ auth.user?.username }}</span>
+            <span v-if="auth.user?.ipLocation" class="ip-location"
+              >IP属地：{{ auth.user.ipLocation }}</span
+            >
             <p>
               加入于
               {{
@@ -230,6 +231,13 @@ onMounted(async () => {
             </p>
             <div class="profile-actions">
               <button type="button" class="btn btn-sm btn-ghost" @click="openEdit">编辑昵称</button>
+              <RouterLink
+                v-if="auth.isMember && auth.user?.id"
+                :to="`/users/${auth.user.id}`"
+                class="btn btn-sm btn-ghost"
+              >
+                公开主页
+              </RouterLink>
               <RouterLink v-if="auth.isGuest" to="/login" class="btn btn-sm"
                 >登录保存战绩</RouterLink
               >
@@ -467,16 +475,11 @@ onMounted(async () => {
             }}</span>
           </label>
         </div>
-        <div class="field">
-          <label for="avatar">或填写头像 URL（可选）</label>
-          <input id="avatar" v-model="form.avatar" maxlength="512" placeholder="https://…" />
-          <span class="hint">留空就用昵称首字生成彩色头像。</span>
-        </div>
         <div class="preview">
           <PlayerAvatar
             :id="auth.user?.id"
             :nickname="form.nickname"
-            :avatar="form.avatar"
+            :avatar="auth.user?.avatar"
             :size="48"
             :ring="false"
           />
@@ -563,6 +566,16 @@ onMounted(async () => {
   margin-top: 0.15rem;
   color: var(--muted);
   font-size: 0.62rem;
+}
+
+.ip-location {
+  display: inline-block;
+  margin-top: 0.25rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 0.56rem;
 }
 
 .profile-info p {

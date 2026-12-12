@@ -57,6 +57,7 @@ func (a *API) register(c *gin.Context) {
 		writeStoreError(c, err)
 		return
 	}
+	a.rememberUserIP(c, &u)
 	token, exp, err := a.auth.IssueAccessToken(u.ID, u.Username, u.Role)
 	if err != nil {
 		abort(c, http.StatusInternalServerError, "签发登录凭证失败")
@@ -103,6 +104,7 @@ func (a *API) guest(c *gin.Context) {
 		abort(c, http.StatusInternalServerError, "访客身份创建失败，请重试")
 		return
 	}
+	a.rememberUserIP(c, &u)
 	token, exp, err := a.auth.IssueAccessToken(u.ID, u.Username, u.Role)
 	if err != nil {
 		abort(c, http.StatusInternalServerError, "签发访客凭证失败")
@@ -148,7 +150,9 @@ func (a *API) login(c *gin.Context) {
 		abort(c, http.StatusInternalServerError, "签发登录凭证失败")
 		return
 	}
-	_ = a.store.TouchLogin(c.Request.Context(), u.ID)
+	ip := a.resolveUserIP(c, &u.User)
+	u.LastIP = ip
+	_ = a.store.TouchLogin(c.Request.Context(), u.ID, ip)
 	u.PasswordHash = ""
 	c.JSON(http.StatusOK, gin.H{
 		"token":     token,
@@ -200,11 +204,30 @@ func (a *API) voiceICE(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"iceServers": servers, "relayFallback": true})
 }
 
+// resolveUserIP 根据当前请求解析属地并写入待返回的用户对象，
+// 原始 IP 只保存在服务端，不会下发给客户端。
+func (a *API) resolveUserIP(c *gin.Context, u *models.User) string {
+	ip := c.ClientIP()
+	if a.geo != nil {
+		u.IPLocation = a.geo.Lookup(ip)
+	}
+	return ip
+}
+
+// rememberUserIP 只在 IP 变化时落库，避免每个请求都写数据库。
+func (a *API) rememberUserIP(c *gin.Context, u *models.User) {
+	ip := a.resolveUserIP(c, u)
+	if ip == "" || u.LastIP == ip {
+		return
+	}
+	u.LastIP = ip
+	_ = a.store.SetUserIP(c.Request.Context(), u.ID, ip)
+}
+
 func (a *API) updateProfile(c *gin.Context) {
 	u := currentUser(c)
 	var req struct {
 		Nickname string `json:"nickname"`
-		Avatar   string `json:"avatar"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		abort(c, http.StatusBadRequest, "参数格式不正确")
@@ -214,16 +237,43 @@ func (a *API) updateProfile(c *gin.Context) {
 		abort(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	if len(req.Avatar) > 512 {
-		abort(c, http.StatusBadRequest, "头像地址过长")
-		return
-	}
-	updated, err := a.store.UpdateProfile(c.Request.Context(), u.ID, strings.TrimSpace(req.Nickname), req.Avatar)
+	// 头像只能通过上传接口修改；这里忽略客户端传入的任何 avatar 字段，
+	// 防止绕过上传校验写入外部链接。
+	updated, err := a.store.UpdateProfile(c.Request.Context(), u.ID, strings.TrimSpace(req.Nickname))
 	if err != nil {
 		writeStoreError(c, err)
 		return
 	}
+	a.rememberUserIP(c, &updated)
 	c.JSON(http.StatusOK, gin.H{"user": updated})
+}
+
+func (a *API) publicUser(c *gin.Context) {
+	id, ok := parsePathID(c, "id")
+	if !ok {
+		return
+	}
+	u, err := a.store.GetUserByID(c.Request.Context(), id)
+	if err != nil || u.IsGuest || u.Status != "active" {
+		abort(c, http.StatusNotFound, "用户不存在或已停用")
+		return
+	}
+	history, err := a.store.MatchHistory(c.Request.Context(), id, 10)
+	if err != nil {
+		writeStoreError(c, err)
+		return
+	}
+	if a.geo != nil {
+		u.IPLocation = a.geo.Lookup(u.LastIP)
+	}
+	c.JSON(http.StatusOK, models.PublicProfile{
+		User: models.PublicUser{
+			ID: u.ID, Username: u.Username, Nickname: u.Nickname, Avatar: u.Avatar,
+			IPLocation: u.IPLocation, TotalScore: u.TotalScore, GamesPlayed: u.GamesPlayed,
+			Wins: u.Wins, CreatedAt: u.CreatedAt,
+		},
+		History: history,
+	})
 }
 
 func (a *API) history(c *gin.Context) {
@@ -237,8 +287,11 @@ func (a *API) history(c *gin.Context) {
 }
 
 func (a *API) publicConfig(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
 		"appName":             "语文大比拼",
+		"version":             a.cfg.BuildVersion,
+		"buildId":             a.buildID,
 		"tagline":             "和朋友一起，把语文玩明白",
 		"minPlayers":          a.cfg.GameMinPlayers,
 		"maxPlayers":          a.cfg.GameMaxPlayers,
@@ -289,8 +342,17 @@ func (a *API) meta(c *gin.Context) {
 	})
 }
 
+func (a *API) subjects(c *gin.Context) {
+	items, err := a.store.ListSubjects(c.Request.Context())
+	if err != nil {
+		writeStoreError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
 func (a *API) books(c *gin.Context) {
-	items, err := a.store.Books(c.Request.Context())
+	items, err := a.store.Books(c.Request.Context(), c.Query("subject"), parseQueryInt(c.Query("maxLevel"), 0, 0, 100))
 	if err != nil {
 		writeStoreError(c, err)
 		return
@@ -299,7 +361,7 @@ func (a *API) books(c *gin.Context) {
 }
 
 func (a *API) questionTypes(c *gin.Context) {
-	items, err := a.store.QuestionTypes(c.Request.Context())
+	items, err := a.store.QuestionTypes(c.Request.Context(), c.Query("subject"))
 	if err != nil {
 		writeStoreError(c, err)
 		return
@@ -313,6 +375,11 @@ func (a *API) leaderboard(c *gin.Context) {
 	if err != nil {
 		writeStoreError(c, err)
 		return
+	}
+	for i := range items {
+		if a.geo != nil {
+			items[i].IPLocation = a.geo.Lookup(items[i].LastIP)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }

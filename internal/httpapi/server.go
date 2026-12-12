@@ -14,6 +14,7 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
+	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/mailer"
 	"wenmo-arena/internal/models"
 	"wenmo-arena/internal/store"
@@ -23,14 +24,16 @@ import (
 const userContextKey = "currentUser"
 
 type API struct {
-	cfg    *config.Config
-	store  *store.Store
-	auth   *auth.Service
-	router *gin.Engine
-	hub    WSHandler
-	limit  *rateLimiter
-	mail   *mailer.Mailer
-	guard  *requestGuard
+	cfg     *config.Config
+	store   *store.Store
+	auth    *auth.Service
+	router  *gin.Engine
+	hub     WSHandler
+	limit   *rateLimiter
+	mail    *mailer.Mailer
+	guard   *requestGuard
+	geo     *iploc.Service
+	buildID string
 }
 
 // WSHandler 由 realtime.Hub 实现，避免 httpapi 直接依赖房间实现细节。
@@ -39,7 +42,7 @@ type WSHandler interface {
 	OnlineCount() int
 }
 
-func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandler) *API {
+func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandler, geo *iploc.Service) *API {
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -50,6 +53,7 @@ func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandl
 		hub:   hub,
 		limit: newRateLimiter(),
 		guard: newRequestGuard(),
+		geo:   geo,
 		mail: mailer.New(mailer.Config{
 			Host: cfg.SMTPHost, Port: cfg.SMTPPort, TLS: cfg.SMTPTLS,
 			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
@@ -67,7 +71,7 @@ func (a *API) Router() http.Handler { return a.router }
 
 func (a *API) buildRouter() *gin.Engine {
 	r := gin.New()
-	r.Use(a.requestLogger(), gin.Recovery(), a.securityHeaders(), a.cors())
+	r.Use(a.requestLogger(), gin.Recovery(), a.securityHeaders(), a.cors(), a.staticCacheHeaders())
 	if len(a.cfg.TrustedProxies) > 0 {
 		_ = r.SetTrustedProxies(a.cfg.TrustedProxies)
 	} else {
@@ -80,12 +84,14 @@ func (a *API) buildRouter() *gin.Engine {
 	r.GET("/api/health", a.health)
 	r.GET("/api/meta", a.meta)
 	r.GET("/api/config", a.publicConfig)
+	r.GET("/api/subjects", a.subjects)
 	r.GET("/api/books", a.books)
 	r.GET("/api/works", a.listWorks)
 	r.GET("/api/works/:id", a.getWork)
 	r.GET("/api/works/:id/questions", a.publicQuestions)
 	r.GET("/api/question-types", a.questionTypes)
 	r.GET("/api/leaderboard", a.leaderboard)
+	r.GET("/api/users/:id", a.publicUser)
 	r.GET("/api/announcements", a.publicAnnouncements)
 	r.GET("/ws", a.hub.HandleWebSocket)
 
@@ -169,6 +175,7 @@ func (a *API) mountWeb(r *gin.Engine) {
 		}
 		webFS = embedded
 	}
+	a.buildID = webui.BuildID(webFS)
 	if _, err := fs.Stat(webFS, "index.html"); err != nil {
 		log.Printf("未找到前端 index.html，仅提供 API: %v", err)
 		return
@@ -215,6 +222,23 @@ func (a *API) requestLogger() gin.HandlerFunc {
 		c.Next()
 		// 查询串可能包含一次性 WebSocket 票据，日志中一律省略。
 		log.Printf("%s %s %d %s", c.Request.Method, c.Request.URL.Path, c.Writer.Status(), time.Since(start).Round(time.Millisecond))
+	}
+}
+
+// staticCacheHeaders 让带内容哈希的静态资源长期缓存，减少重复下载；
+// index.html 仍由 SPA fallback 设置 no-cache，保证版本检测能拿到最新入口。
+func (a *API) staticCacheHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		switch {
+		case strings.HasPrefix(path, "/assets/"):
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		case strings.HasPrefix(path, "/audio/"):
+			c.Header("Cache-Control", "public, max-age=86400")
+		case strings.HasPrefix(path, "/uploads/"):
+			c.Header("Cache-Control", "public, max-age=2592000, immutable")
+		}
+		c.Next()
 	}
 }
 
@@ -281,6 +305,7 @@ func (a *API) requireAuth() gin.HandlerFunc {
 			abort(c, http.StatusForbidden, msg)
 			return
 		}
+		a.rememberUserIP(c, &u)
 		c.Set(userContextKey, u)
 		c.Next()
 	}

@@ -14,6 +14,7 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
+	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/store"
 )
 
@@ -28,6 +29,7 @@ type Hub struct {
 	cfg   *config.Config
 	store *store.Store
 	auth  *auth.Service
+	geo   *iploc.Service
 
 	upgrader websocket.Upgrader
 
@@ -39,11 +41,12 @@ type Hub struct {
 	backgroundCancel context.CancelFunc
 }
 
-func NewHub(cfg *config.Config, st *store.Store, authSvc *auth.Service) *Hub {
+func NewHub(cfg *config.Config, st *store.Store, authSvc *auth.Service, geo *iploc.Service) *Hub {
 	h := &Hub{
 		cfg:      cfg,
 		store:    st,
 		auth:     authSvc,
+		geo:      geo,
 		clients:  make(map[int64]*Client),
 		rooms:    make(map[string]*Room),
 		userRoom: make(map[int64]string),
@@ -59,12 +62,20 @@ func (h *Hub) StartBackground(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
+		lastFaceCleanup := time.Now()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
 				h.cleanupRooms()
+				// 面对面比赛在结算后仍需保留，供前端刷新结果；这里只清理一天前的旧局。
+				if time.Since(lastFaceCleanup) >= 6*time.Hour {
+					lastFaceCleanup = time.Now()
+					if err := h.store.CleanupFaceMatches(ctx); err != nil {
+						log.Printf("清理面对面比赛失败: %v", err)
+					}
+				}
 			}
 		}
 	}()
@@ -124,6 +135,14 @@ func (h *Hub) HandleWebSocket(c *gin.Context) {
 	if err != nil || user.Status != "active" {
 		c.JSON(http.StatusForbidden, gin.H{"error": "账号不可用"})
 		return
+	}
+	ip := c.ClientIP()
+	if h.geo != nil {
+		user.IPLocation = h.geo.Lookup(ip)
+	}
+	if ip != "" && user.LastIP != ip {
+		user.LastIP = ip
+		_ = h.store.SetUserIP(c.Request.Context(), user.ID, ip)
 	}
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -387,10 +406,17 @@ func (h *Hub) normalizeConfig(req createRoomRequest) (RoomConfig, error) {
 			qtypes = append(qtypes, t)
 		}
 	}
+	subject := strings.TrimSpace(req.Subject)
+	if subject == "" {
+		subject = "chinese"
+	}
+	if req.MaxLevel < 0 {
+		req.MaxLevel = 0
+	}
 	return RoomConfig{
 		MaxPlayers: req.MaxPlayers, Rounds: req.Rounds,
-		SecondsPerQuestion: req.SecondsPerQuestion,
-		WorkIDs:            workIDs, QTypes: qtypes, Difficulty: difficulty,
+		SecondsPerQuestion: req.SecondsPerQuestion, Subject: subject, MaxLevel: req.MaxLevel,
+		WorkIDs: workIDs, QTypes: qtypes, Difficulty: difficulty,
 	}, nil
 }
 
@@ -577,9 +603,13 @@ func (h *Hub) chat(c *Client, content string) {
 		c.sendError("not_in_room", "你还没有加入房间")
 		return
 	}
+	location := c.user.IPLocation
+	if h.geo != nil {
+		location = h.geo.Lookup(c.user.LastIP)
+	}
 	room.broadcastJSON(TypeChatMessage, ChatMessage{
 		UserID: c.user.ID, Nickname: c.user.Nickname, Avatar: c.user.Avatar,
-		Content: content, Time: nowMS(),
+		IPLocation: location, IsGuest: c.user.IsGuest, Content: content, Time: nowMS(),
 	})
 }
 

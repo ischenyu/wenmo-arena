@@ -48,6 +48,8 @@ export const useRoomStore = defineStore('room', () => {
           return
         }
         if (next.config) {
+          next.config.subject = next.config.subject || 'chinese'
+          next.config.maxLevel = next.config.maxLevel || 0
           next.config.workIds = next.config.workIds || []
           next.config.qtypes = next.config.qtypes || []
           next.config.difficulty = next.config.difficulty || []
@@ -130,6 +132,8 @@ export const useRoomStore = defineStore('room', () => {
     maxPlayers: number
     rounds: number
     secondsPerQuestion: number
+    subject?: string
+    maxLevel?: number
     workIds?: number[]
     qtypes?: string[]
     difficulty?: number[]
@@ -169,6 +173,8 @@ export const useRoomStore = defineStore('room', () => {
     maxPlayers: number
     rounds: number
     secondsPerQuestion: number
+    subject?: string
+    maxLevel?: number
     workIds?: number[]
     qtypes?: string[]
     difficulty?: number[]

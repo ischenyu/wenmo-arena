@@ -93,7 +93,9 @@ onBeforeUnmount(() => {
           :title="socket.isOpen ? `延迟 ${socket.latency}ms` : '实时连接中'"
         >
           <i />
-          <span>{{ !app.realtimeEnabled ? '练习模式' : socket.isOpen ? '在线' : '连接中' }}</span>
+          <span>{{
+            !app.realtimeEnabled ? '练习模式' : socket.isOpen ? `${socket.latency} ms` : '连接中'
+          }}</span>
         </div>
 
         <div class="user-wrap">
@@ -513,8 +515,7 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  .user-name,
-  .connection span {
+  .user-name {
     display: none;
   }
 

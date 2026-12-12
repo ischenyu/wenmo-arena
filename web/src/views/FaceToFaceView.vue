@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { sfx } from '@/lib/sfx'
-import type { FaceReveal, FaceState, ModeQuestion, Work } from '@/types'
+import type { FaceReveal, FaceState, ModeQuestion, Subject, Work } from '@/types'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import BaseSelect from '@/components/BaseSelect.vue'
+import SubjectChooser from '@/components/SubjectChooser.vue'
 
 type Phase = 'setup' | 'playing' | 'result'
 type Side = 'host' | 'guest'
@@ -17,6 +19,7 @@ const auth = useAuthStore()
 const ui = useUIStore()
 const works = ref<Work[]>([])
 const qtypes = ref<string[]>([])
+const subjects = ref<Subject[]>([])
 const phase = ref<Phase>('setup')
 const starting = ref(false)
 const state = ref<FaceState | null>(null)
@@ -33,6 +36,8 @@ const hostText = ref('')
 const guestText = ref('')
 const hostLoading = ref(false)
 const guestLoading = ref(false)
+const hostNextLoading = ref(false)
+const guestNextLoading = ref(false)
 
 const accountMode = ref(false)
 const showPassword = ref(false)
@@ -41,6 +46,8 @@ const form = reactive({
   opponentUsername: '',
   opponentPassword: '',
   rounds: 6,
+  subject: 'chinese',
+  maxLevel: 0,
   workId: 0,
   qtype: '',
   difficulty: [] as number[],
@@ -51,6 +58,18 @@ const difficultyOptions = [
   { value: 2, label: '中等' },
   { value: 3, label: '困难' },
 ]
+const workOptions = computed(() => [
+  { value: 0, label: '全部题库' },
+  ...works.value.map((work) => ({
+    value: work.id,
+    label: work.title,
+    hint: [work.levelName, work.book].filter(Boolean).join(' · '),
+  })),
+])
+const qtypeOptions = computed(() => [
+  { value: '', label: '不限题型' },
+  ...qtypes.value.map((type) => ({ value: type, label: type })),
+])
 
 const host = computed(() => state.value?.host)
 const guest = computed(() => state.value?.guest)
@@ -88,6 +107,8 @@ async function start() {
     sfx.start()
     const common = {
       rounds: form.rounds,
+      subject: form.subject,
+      maxLevel: form.maxLevel,
       workIds: form.workId ? [form.workId] : [],
       qtypes: form.qtype ? [form.qtype] : [],
       difficulty: form.difficulty,
@@ -176,24 +197,44 @@ async function submit(side: Side) {
   }
 }
 
+function clearSideResult(side: Side) {
+  if (side === 'host') {
+    hostResult.value = null
+    hostRevealQuestion.value = null
+  } else {
+    guestResult.value = null
+    guestRevealQuestion.value = null
+  }
+}
+
 async function next(side: Side) {
-  if (!state.value) return
+  if (!state.value || finished.value) {
+    if (finished.value) showFinal()
+    return
+  }
+  if (side === 'host' ? hostNextLoading.value : guestNextLoading.value) return
+  // 先答完的一侧已经没有下一题，只收起解析并展示“已全部答完”，
+  // 不再请求 ready 接口，避免给空题重置计时。
+  if (sideOf(side)?.finished || !sideOf(side)?.question) {
+    clearSideResult(side)
+    sfx.click()
+    return
+  }
+  if (side === 'host') hostNextLoading.value = true
+  else guestNextLoading.value = true
   try {
     const data = await api.readyFaceToFace(
       state.value.matchId,
       side === 'guest' ? guestToken.value : undefined,
     )
     state.value = data
-    if (side === 'host') {
-      hostResult.value = null
-      hostRevealQuestion.value = null
-    } else {
-      guestResult.value = null
-      guestRevealQuestion.value = null
-    }
+    clearSideResult(side)
     sfx.click()
   } catch (error) {
     ui.error(error instanceof Error ? error.message : '下一题加载失败')
+  } finally {
+    if (side === 'host') hostNextLoading.value = false
+    else guestNextLoading.value = false
   }
 }
 
@@ -204,6 +245,10 @@ function clearResults() {
   guestSelected.value = null
   hostText.value = ''
   guestText.value = ''
+  hostRevealQuestion.value = null
+  guestRevealQuestion.value = null
+  hostNextLoading.value = false
+  guestNextLoading.value = false
 }
 
 function showFinal() {
@@ -242,13 +287,35 @@ async function restore() {
   }
 }
 
-onMounted(async () => {
+async function loadFilterData() {
   const [workData, typeData] = await Promise.all([
-    api.works({ pageSize: 100 }).catch(() => ({ items: [] as Work[] })),
-    api.questionTypes().catch(() => ({ items: [] as string[] })),
+    api
+      .works({ pageSize: 100, subject: form.subject, maxLevel: form.maxLevel })
+      .catch(() => ({ items: [] as Work[] })),
+    api.questionTypes(form.subject).catch(() => ({ items: [] as string[] })),
   ])
   works.value = workData.items
   qtypes.value = typeData.items
+}
+
+watch(
+  () => [form.subject, form.maxLevel],
+  () => {
+    form.workId = 0
+    form.qtype = ''
+    form.difficulty = []
+    void loadFilterData()
+  },
+)
+
+onMounted(async () => {
+  try {
+    const data = await api.subjects()
+    subjects.value = data.items
+  } catch {
+    /* 使用默认语文科目 */
+  }
+  await loadFilterData()
   await restore()
 })
 </script>
@@ -352,6 +419,14 @@ onMounted(async () => {
           </div>
         </div>
 
+        <div class="subject-block">
+          <SubjectChooser
+            v-model:subject="form.subject"
+            v-model:max-level="form.maxLevel"
+            :subjects="subjects"
+          />
+        </div>
+
         <div class="setup-options">
           <div class="field">
             <label>每人题数</label>
@@ -369,19 +444,21 @@ onMounted(async () => {
           </div>
           <div class="field">
             <label>篇目</label>
-            <select v-model.number="form.workId">
-              <option :value="0">全部题库</option>
-              <option v-for="work in works" :key="work.id" :value="work.id">
-                {{ work.title }}
-              </option>
-            </select>
+            <BaseSelect
+              v-model="form.workId"
+              :options="workOptions"
+              placeholder="全部题库"
+              aria-label="选择篇目"
+            />
           </div>
           <div class="field">
             <label>题型</label>
-            <select v-model="form.qtype">
-              <option value="">不限题型</option>
-              <option v-for="type in qtypes" :key="type" :value="type">{{ type }}</option>
-            </select>
+            <BaseSelect
+              v-model="form.qtype"
+              :options="qtypeOptions"
+              placeholder="不限题型"
+              aria-label="选择题型"
+            />
           </div>
           <div class="field">
             <label>难度</label>
@@ -433,8 +510,7 @@ onMounted(async () => {
                 </div>
               </div>
               <div class="side-score">
-                <b>{{ host?.score || 0 }}</b
-                ><small>分</small>
+                <b>{{ host?.score || 0 }}</b><small>分</small>
               </div>
             </header>
             <div class="side-progress">
@@ -445,7 +521,7 @@ onMounted(async () => {
               />
             </div>
 
-            <div v-if="hostResult" class="side-reveal">
+            <div v-if="hostResult && !finished" class="side-reveal">
               <span
                 class="reveal-verdict"
                 :class="{ good: hostResult.correct, bad: !hostResult.correct }"
@@ -465,8 +541,7 @@ onMounted(async () => {
                     dimmed: i !== hostResult.correctIndex,
                   }"
                 >
-                  <span>{{ String.fromCharCode(65 + i) }}</span
-                  >{{ option }}
+                  <span>{{ String.fromCharCode(65 + i) }}</span>{{ option }}
                 </div>
               </div>
               <div v-else class="reveal-answer">
@@ -476,7 +551,14 @@ onMounted(async () => {
                 <span>解析</span>
                 <p>{{ hostResult.explanation || '结合课本再理解一下。' }}</p>
               </div>
-              <button type="button" class="side-next" @click="next('host')">下一题 →</button>
+              <button
+                type="button"
+                class="side-next"
+                :disabled="hostNextLoading"
+                @click="next('host')"
+              >
+                {{ hostNextLoading ? '加载中…' : host?.finished ? '已答完，等待对手' : '下一题 →' }}
+              </button>
             </div>
 
             <template v-else-if="host?.question">
@@ -498,8 +580,7 @@ onMounted(async () => {
                     :class="{ selected: hostSelected === i }"
                     @click="choose('host', i)"
                   >
-                    <span>{{ String.fromCharCode(65 + i) }}</span
-                    ><b>{{ option }}</b>
+                    <span>{{ String.fromCharCode(65 + i) }}</span><b>{{ option }}</b>
                   </button>
                 </div>
                 <form v-else class="input-answer" @submit.prevent="submit('host')">
@@ -546,8 +627,7 @@ onMounted(async () => {
                 </div>
               </div>
               <div class="side-score">
-                <b>{{ guest?.score || 0 }}</b
-                ><small>分</small>
+                <b>{{ guest?.score || 0 }}</b><small>分</small>
               </div>
             </header>
             <div class="side-progress guest">
@@ -558,7 +638,7 @@ onMounted(async () => {
               />
             </div>
 
-            <div v-if="guestResult" class="side-reveal">
+            <div v-if="guestResult && !finished" class="side-reveal">
               <span
                 class="reveal-verdict"
                 :class="{ good: guestResult.correct, bad: !guestResult.correct }"
@@ -578,8 +658,7 @@ onMounted(async () => {
                     dimmed: i !== guestResult.correctIndex,
                   }"
                 >
-                  <span>{{ String.fromCharCode(65 + i) }}</span
-                  >{{ option }}
+                  <span>{{ String.fromCharCode(65 + i) }}</span>{{ option }}
                 </div>
               </div>
               <div v-else class="reveal-answer">
@@ -589,7 +668,16 @@ onMounted(async () => {
                 <span>解析</span>
                 <p>{{ guestResult.explanation || '结合课本再理解一下。' }}</p>
               </div>
-              <button type="button" class="side-next guest" @click="next('guest')">下一题 →</button>
+              <button
+                type="button"
+                class="side-next guest"
+                :disabled="guestNextLoading"
+                @click="next('guest')"
+              >
+                {{
+                  guestNextLoading ? '加载中…' : guest?.finished ? '已答完，等待对手' : '下一题 →'
+                }}
+              </button>
             </div>
 
             <template v-else-if="guest?.question">
@@ -611,8 +699,7 @@ onMounted(async () => {
                     :class="{ selected: guestSelected === i }"
                     @click="choose('guest', i)"
                   >
-                    <span>{{ String.fromCharCode(65 + i) }}</span
-                    ><b>{{ option }}</b>
+                    <span>{{ String.fromCharCode(65 + i) }}</span><b>{{ option }}</b>
                   </button>
                 </div>
                 <form v-else class="input-answer guest" @submit.prevent="submit('guest')">
@@ -663,7 +750,10 @@ onMounted(async () => {
               :ring="false"
             />
             <span class="result-role">{{ p.role === 'host' ? '玩家一' : '玩家二' }}</span>
-            <strong>{{ p.nickname }}</strong>
+            <RouterLink v-if="!p.isGuest" :to="`/users/${p.userId}`" class="result-name">{{
+              p.nickname
+            }}</RouterLink>
+            <strong v-else>{{ p.nickname }}</strong>
             <b>{{ p.score }}<small> 分</small></b>
             <em>答对 {{ p.correctCount }} 题</em>
             <i v-if="p.rank === 1">胜</i>
@@ -681,9 +771,11 @@ onMounted(async () => {
 <style scoped>
 .face-page {
   min-height: 100vh;
+  /* 保留渐变色氛围，但只使用静态渐变，避免大屏上的动态模糊合成。 */
   background:
-    radial-gradient(900px 460px at 10% 0%, rgba(32, 189, 149, 0.1), transparent 65%),
-    radial-gradient(900px 460px at 90% 100%, rgba(255, 158, 110, 0.09), transparent 65%), #f7fbf8;
+    radial-gradient(1100px 560px at 6% -4%, rgba(32, 189, 149, 0.13), transparent 66%),
+    radial-gradient(1000px 560px at 96% 102%, rgba(255, 158, 110, 0.12), transparent 66%),
+    linear-gradient(180deg, #f9fdfb 0%, #f4faf6 100%);
 }
 
 .face-topbar {
@@ -694,8 +786,7 @@ onMounted(async () => {
   gap: 1rem;
   padding: 0 clamp(1rem, 3vw, 2.4rem);
   border-bottom: 1px solid rgba(26, 67, 47, 0.09);
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(14px);
+  background: #ffffff;
 }
 
 .face-brand {
@@ -870,6 +961,14 @@ onMounted(async () => {
   font-size: 0.56rem;
 }
 
+.subject-block {
+  margin: 1rem 0 1.2rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(26, 67, 47, 0.1);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
 .setup-grid {
   display: grid;
   grid-template-columns: 1fr 54px 1fr;
@@ -882,7 +981,7 @@ onMounted(async () => {
   border: 1px solid rgba(26, 67, 47, 0.1);
   border-radius: 18px;
   background: #fff;
-  box-shadow: 0 14px 36px rgba(42, 78, 59, 0.06);
+  box-shadow: 0 6px 18px rgba(42, 78, 59, 0.04);
 }
 
 .guest-setup {
@@ -1030,7 +1129,7 @@ onMounted(async () => {
   color: #fff;
   font-size: 0.92rem;
   font-weight: 800;
-  box-shadow: 0 14px 30px rgba(15, 157, 121, 0.24);
+  box-shadow: 0 8px 18px rgba(15, 157, 121, 0.18);
 }
 
 .start-duel i {
@@ -1077,7 +1176,7 @@ onMounted(async () => {
   border-radius: 20px;
   border: 1px solid rgba(26, 67, 47, 0.1);
   background: #fff;
-  box-shadow: 0 16px 40px rgba(42, 78, 59, 0.06);
+  box-shadow: 0 6px 18px rgba(42, 78, 59, 0.04);
 }
 
 .side-host {
@@ -1157,7 +1256,7 @@ onMounted(async () => {
   display: block;
   height: 100%;
   background: #20bd95;
-  transition: width 0.25s;
+  transition: width 0.18s linear;
 }
 
 .side-progress.guest i {
@@ -1222,7 +1321,9 @@ onMounted(async () => {
   background: #fbfdfb;
   text-align: left;
   color: #3d5b4d;
-  transition: all 0.18s;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
 }
 
 .option:hover {
@@ -1277,8 +1378,9 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.submit-answer:disabled {
-  opacity: 0.45;
+.submit-answer:disabled,
+.side-next:disabled {
+  opacity: 0.5;
 }
 
 .submit-answer.guest,
@@ -1330,7 +1432,6 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  animation: fade-in 0.2s ease;
 }
 
 .reveal-verdict {
@@ -1432,6 +1533,7 @@ onMounted(async () => {
   color: #6c8275;
   font-size: 0.68rem;
   line-height: 1.65;
+  white-space: pre-line;
 }
 
 .side-complete {
@@ -1485,7 +1587,7 @@ onMounted(async () => {
   background: #173b2e;
   color: #fff;
   font-size: 0.7rem;
-  box-shadow: 0 12px 30px rgba(23, 59, 46, 0.24);
+  box-shadow: 0 6px 16px rgba(23, 59, 46, 0.18);
   z-index: 20;
 }
 
@@ -1552,9 +1654,14 @@ onMounted(async () => {
   font-size: 0.55rem;
 }
 
-.result-duel strong {
+.result-duel strong,
+.result-name {
   color: #24483a;
   font-size: 0.9rem;
+}
+
+.result-name:hover {
+  color: #0b9474;
 }
 
 .result-duel b {
@@ -1681,6 +1788,29 @@ onMounted(async () => {
   .duel-side {
     min-height: calc(100vh - 100px);
     padding: 0.85rem;
+  }
+}
+
+/* 1080p/4K 大屏或用户偏好减少动态效果时，关闭非必要合成与动画。 */
+@media (min-width: 1600px), (prefers-reduced-motion: reduce) {
+  .face-topbar {
+    background: #ffffff;
+  }
+
+  .player-setup,
+  .duel-side,
+  .start-duel,
+  .finish-bar {
+    box-shadow: none;
+  }
+
+  .side-progress i,
+  .option {
+    transition: none;
+  }
+
+  .side-reveal {
+    animation: none;
   }
 }
 

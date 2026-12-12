@@ -175,7 +175,7 @@ export const useSocketStore = defineStore('socket', () => {
     stopHeartbeat()
     heartbeat = window.setInterval(() => {
       send('ping', { clientTs: Date.now() })
-    }, 20000)
+    }, 5000)
     send('ping', { clientTs: Date.now() })
   }
 

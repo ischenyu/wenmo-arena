@@ -7,7 +7,7 @@ import { useRoomStore } from '@/stores/room'
 import { useSocketStore } from '@/lib/socket'
 import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
-import type { Announcement, LeaderboardEntry, MetaStats, Question, RoomConfig, Work } from '@/types'
+import type { Announcement, LeaderboardEntry, MetaStats, Question, RoomConfig, Subject, Work } from '@/types'
 import SealLogo from '@/components/SealLogo.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import RoomSettingsForm from '@/components/RoomSettingsForm.vue'
@@ -27,6 +27,7 @@ const meta = ref<MetaStats>({ works: 0, questions: 0, players: 0, matches: 0, on
 const works = ref<Work[]>([])
 const leaderboard = ref<LeaderboardEntry[]>([])
 const qtypes = ref<string[]>([])
+const subjects = ref<Subject[]>([])
 const loading = ref(true)
 const createOpen = ref(false)
 const creating = ref(false)
@@ -40,6 +41,8 @@ const config = reactive<RoomConfig>({
   maxPlayers: 4,
   rounds: 8,
   secondsPerQuestion: 20,
+  subject: 'chinese',
+  maxLevel: 0,
   workIds: [],
   qtypes: [],
   difficulty: [],
@@ -154,16 +157,18 @@ onMounted(async () => {
     .then((data) => (announcements.value = data.items))
     .catch(() => undefined)
   try {
-    const [metaData, workData, board, types] = await Promise.all([
+    const [metaData, workData, board, types, subjectData] = await Promise.all([
       api.meta(),
       api.works({ pageSize: 100 }),
       api.leaderboard(6),
       api.questionTypes(),
+      api.subjects(),
     ])
     meta.value = metaData
     works.value = workData.items
     leaderboard.value = board.items
     qtypes.value = types.items
+    subjects.value = subjectData.items
     const featured = workData.items.find((w) => w.questionCount > 0) || workData.items[0]
     if (featured) {
       const detail = await api.publicQuestions(featured.id, 1, 1)
@@ -484,6 +489,7 @@ watch(
         :max-players="6"
         :works="works"
         :qtypes="qtypes"
+        :subjects="subjects"
       />
       <template #footer>
         <button type="button" class="btn btn-ghost" @click="createOpen = false">取消</button>

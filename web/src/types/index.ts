@@ -5,6 +5,7 @@ export interface User {
   role: 'player' | 'admin'
   status?: string
   avatar: string
+  ipLocation?: string
   totalScore: number
   gamesPlayed: number
   wins: number
@@ -17,11 +18,28 @@ export interface User {
   bannedAt?: string
 }
 
+export interface SubjectLevel {
+  rank: number
+  name: string
+  description: string
+}
+
+export interface Subject {
+  code: string
+  name: string
+  description: string
+  icon: string
+  levels: SubjectLevel[]
+}
+
 export interface Work {
   id: number
   title: string
+  subject: string
   book: string
   unit: string
+  levelRank: number
+  levelName: string
   description: string
   source: string
   status: 'published' | 'draft'
@@ -70,10 +88,28 @@ export interface LeaderboardEntry {
   nickname: string
   username: string
   avatar: string
+  ipLocation?: string
   totalScore: number
   gamesPlayed: number
   wins: number
   winRate: number
+}
+
+export interface PublicUser {
+  id: number
+  username: string
+  nickname: string
+  avatar: string
+  ipLocation?: string
+  totalScore: number
+  gamesPlayed: number
+  wins: number
+  createdAt: string
+}
+
+export interface PublicProfile {
+  user: PublicUser
+  history: MatchHistory[]
 }
 
 export interface MatchHistory {
@@ -92,6 +128,8 @@ export interface RoomConfig {
   maxPlayers: number
   rounds: number
   secondsPerQuestion: number
+  subject: string
+  maxLevel: number
   workIds: number[]
   qtypes: string[]
   difficulty: number[]
@@ -102,6 +140,8 @@ export interface PlayerView {
   username: string
   nickname: string
   avatar: string
+  ipLocation?: string
+  isGuest?: boolean
   ready: boolean
   online: boolean
   host: boolean
@@ -196,6 +236,8 @@ export interface ChatMessage {
   userId: number
   nickname: string
   avatar: string
+  ipLocation?: string
+  isGuest?: boolean
   content: string
   time: number
   system?: boolean
@@ -252,6 +294,8 @@ export interface MetaStats {
 
 export interface PublicConfig {
   appName: string
+  version: string
+  buildId: string
   tagline: string
   minPlayers: number
   maxPlayers: number
@@ -302,6 +346,7 @@ export interface ModePlayer {
   username: string
   nickname: string
   avatar: string
+  isGuest?: boolean
   role: 'host' | 'guest'
   score: number
   correctCount: number

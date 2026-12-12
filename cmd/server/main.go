@@ -13,6 +13,7 @@ import (
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
 	"wenmo-arena/internal/httpapi"
+	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/realtime"
 	"wenmo-arena/internal/store"
 	"wenmo-arena/migrations"
@@ -28,6 +29,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("配置错误: %v", err)
 	}
+	cfg.BuildVersion = version
 
 	initCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -58,9 +60,16 @@ func main() {
 	}
 
 	authSvc := auth.New(cfg.JWTSecret, cfg.TokenTTL, cfg.WSTicketTTL)
-	hub := realtime.NewHub(cfg, st, authSvc)
+	geo := iploc.New(iploc.Config{
+		Enabled: cfg.IPLocationEnabled,
+		Path:    cfg.IPDBPath,
+		URLs:    cfg.IPDBURLs,
+		MaxAge:  cfg.IPDBMaxAge,
+	})
+	geo.Start(context.Background())
+	hub := realtime.NewHub(cfg, st, authSvc, geo)
 	hub.StartBackground(context.Background())
-	api := httpapi.New(cfg, st, authSvc, hub)
+	api := httpapi.New(cfg, st, authSvc, hub, geo)
 
 	server := &http.Server{
 		Addr:              cfg.Addr,

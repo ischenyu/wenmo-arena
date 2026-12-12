@@ -17,6 +17,8 @@ import (
 
 type modeFilterRequest struct {
 	Rounds     int      `json:"rounds"`
+	Subject    string   `json:"subject"`
+	MaxLevel   int      `json:"maxLevel"`
 	WorkIDs    []int64  `json:"workIds"`
 	QTypes     []string `json:"qtypes"`
 	Difficulty []int    `json:"difficulty"`
@@ -24,6 +26,7 @@ type modeFilterRequest struct {
 
 func (r modeFilterRequest) filter(limit int) models.QuestionFilter {
 	return models.QuestionFilter{
+		Subject: r.Subject, MaxLevel: r.MaxLevel,
 		WorkIDs: r.WorkIDs, QTypes: r.QTypes, Difficult: r.Difficulty,
 		Status: "published", Limit: limit,
 	}
@@ -533,13 +536,8 @@ func (a *API) answerFaceMatch(c *gin.Context) {
 	}
 	state["reveal"] = reveal
 	state["playerId"] = playerID
-	if updated.Status == "finished" {
-		hostUser, e1 := a.store.GetUserByID(c.Request.Context(), updated.HostUserID)
-		guestUser, e2 := a.store.GetUserByID(c.Request.Context(), updated.GuestUserID)
-		if e1 == nil && e2 == nil && hostUser.IsGuest && guestUser.IsGuest {
-			_ = a.store.DeleteFaceMatch(c.Request.Context(), updated.ID)
-		}
-	}
+	// 不立即删除双方访客的比赛：前端还需要读取/刷新结算页，
+	// 立即删除会让“下一题/查看结果”变成 404。访客账号清理时会级联删除旧比赛。
 	c.JSON(http.StatusOK, state)
 }
 
@@ -549,27 +547,35 @@ func (a *API) readyFaceMatch(c *gin.Context) {
 		GuestToken string `json:"guestToken"`
 	}
 	_ = c.ShouldBindJSON(&req)
+	m, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
+	if err != nil {
+		writeStoreError(c, err)
+		return
+	}
 	side := "host"
+	playerID := m.HostUserID
 	if req.GuestToken != "" {
-		m, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
-		if err != nil {
-			writeStoreError(c, err)
-			return
-		}
 		if req.GuestToken != m.GuestToken {
 			abort(c, http.StatusForbidden, "玩家二身份校验失败")
 			return
 		}
 		side = "guest"
+		playerID = m.GuestUserID
 	}
-	if _, err := a.store.ReadyFaceSide(c.Request.Context(), c.Param("id"), host.ID, side); err != nil {
-		writeStoreError(c, err)
-		return
-	}
-	m, err := a.store.GetFaceMatch(c.Request.Context(), c.Param("id"), host.ID)
-	if err != nil {
-		writeStoreError(c, err)
-		return
+
+	// 已结束或该玩家已经答完全部题目时，返回当前状态即可。
+	// 这样旧页面上的“下一题”按钮、重复点击不会制造错误，也不会重置计时。
+	if m.Status == "playing" {
+		if _, ok := faceNextQuestion(&m, playerID); ok {
+			if _, err := a.store.ReadyFaceSide(c.Request.Context(), m.ID, host.ID, side); err != nil {
+				writeStoreError(c, err)
+				return
+			}
+			if m, err = a.store.GetFaceMatch(c.Request.Context(), m.ID, host.ID); err != nil {
+				writeStoreError(c, err)
+				return
+			}
+		}
 	}
 	state, err := a.faceState(c, &m)
 	if err != nil {
@@ -595,7 +601,7 @@ func (a *API) faceState(c *gin.Context, m *models.FaceMatch) (gin.H, error) {
 	side := func(u models.User, role string, score, correct int) gin.H {
 		out := gin.H{
 			"userId": u.ID, "username": u.Username, "nickname": u.Nickname, "avatar": u.Avatar,
-			"role": role, "score": score, "correctCount": correct,
+			"isGuest": u.IsGuest, "role": role, "score": score, "correctCount": correct,
 			"answeredCount": faceAnsweredCount(m, u.ID), "total": faceTotalAssigned(m, u.ID),
 			"finished": false,
 		}
@@ -631,8 +637,8 @@ func faceStandings(m *models.FaceMatch, host, guest models.User) []gin.H {
 		hostWon, guestWon = true, true
 	}
 	return []gin.H{
-		{"userId": host.ID, "nickname": host.Nickname, "avatar": host.Avatar, "role": "host", "score": m.HostScore, "correctCount": m.HostCorrect, "rank": hostRank, "won": hostWon},
-		{"userId": guest.ID, "nickname": guest.Nickname, "avatar": guest.Avatar, "role": "guest", "score": m.GuestScore, "correctCount": m.GuestCorrect, "rank": guestRank, "won": guestWon},
+		{"userId": host.ID, "nickname": host.Nickname, "avatar": host.Avatar, "isGuest": host.IsGuest, "role": "host", "score": m.HostScore, "correctCount": m.HostCorrect, "rank": hostRank, "won": hostWon},
+		{"userId": guest.ID, "nickname": guest.Nickname, "avatar": guest.Avatar, "isGuest": guest.IsGuest, "role": "guest", "score": m.GuestScore, "correctCount": m.GuestCorrect, "rank": guestRank, "won": guestWon},
 	}
 }
 
@@ -671,7 +677,8 @@ func (a *API) persistFaceMatch(c *gin.Context, m *models.FaceMatch) error {
 	}
 	record := store.MatchRecord{
 		ID: m.ID, RoomCode: "F2F-" + strings.ToUpper(m.ID[:6]), HostUserID: host.ID,
-		QuestionCount: len(m.QuestionIDs), SecondsPerQuestion: 0,
+		// 面对面每人只答一半题目；历史记录里展示“每人题数”，而不是双方合计。
+		QuestionCount: faceTotalAssigned(m, host.ID), SecondsPerQuestion: 0,
 		Config: gin.H{"mode": "face_to_face"}, StartedAt: m.StartedAt, EndedAt: time.Now(),
 		Players: players, Answers: answers,
 	}

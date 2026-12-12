@@ -103,6 +103,14 @@ func questionWhere(f models.QuestionFilter, answerable bool) (string, []any) {
 		args = append(args, f.WorkID)
 		conds = append(conds, fmt.Sprintf("q.work_id=$%d", len(args)))
 	}
+	if subject := strings.TrimSpace(f.Subject); subject != "" {
+		args = append(args, subject)
+		conds = append(conds, fmt.Sprintf("COALESCE(w.subject,'chinese')=$%d", len(args)))
+	}
+	if f.MaxLevel > 0 {
+		args = append(args, f.MaxLevel)
+		conds = append(conds, fmt.Sprintf("COALESCE(w.level_rank,0) <= $%d", len(args)))
+	}
 	if len(f.WorkIDs) > 0 {
 		args = append(args, f.WorkIDs)
 		conds = append(conds, fmt.Sprintf("q.work_id = ANY($%d)", len(args)))
@@ -228,8 +236,15 @@ func (s *Store) DeleteQuestion(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) QuestionTypes(ctx context.Context) ([]string, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT qtype FROM questions WHERE COALESCE(qtype,'')<>'' GROUP BY qtype ORDER BY count(*) DESC`)
+func (s *Store) QuestionTypes(ctx context.Context, subject string) ([]string, error) {
+	where := "WHERE COALESCE(q.qtype,'')<>'' AND COALESCE(w.status,'published')='published'"
+	args := []any{}
+	if subject = strings.TrimSpace(subject); subject != "" {
+		args = append(args, subject)
+		where += fmt.Sprintf(" AND COALESCE(w.subject,'chinese')=$%d", len(args))
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT q.qtype FROM questions q JOIN works w ON w.id=q.work_id `+where+`
+		GROUP BY q.qtype ORDER BY count(*) DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

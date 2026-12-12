@@ -18,7 +18,7 @@ Content-Type: application/json
 ```json
 {
   "items": [],
-  "total": 2714,
+  "total": 17331,
   "page": 1,
   "pageSize": 20
 }
@@ -38,17 +38,61 @@ Content-Type: application/json
 
 ```json
 {
-  "works": 69,
-  "questions": 2714,
+  "works": 76,
+  "questions": 17331,
   "players": 12,
   "matches": 345,
   "online": 3
 }
 ```
 
+### GET `/api/subjects`
+
+返回启用的科目及其级别定义。语文没有分级；英语返回 7 个等级，`rank` 越大级别越高。
+
+```json
+{
+  "items": [
+    { "code": "chinese", "name": "语文", "description": "古诗文、阅读与语文知识", "icon": "语", "levels": [] },
+    {
+      "code": "english",
+      "name": "英语",
+      "description": "分级词汇，选择正确的词义",
+      "icon": "En",
+      "levels": [
+        { "rank": 1, "name": "初中", "description": "初中核心词汇，适合入门" },
+        { "rank": 2, "name": "高中", "description": "高中词汇，包含初中" }
+      ]
+    }
+  ]
+}
+```
+
 ### GET `/api/config`
 
 应用名称、人数/题量默认值、STUN 列表、音乐地址、服务端时间，以及 `realtimeEnabled`（是否启用在线房间/WS/语音）和 `deployment`（`selfhosted` / `vercel`）。
+
+响应还包含 `version`（后端构建版本）与 `buildId`（由前端 `index.html` 计算出的构建标识）。前端用 `buildId` 判断是否已加载最新静态资源；该接口返回 `Cache-Control: no-store`。
+
+### GET `/api/users/:id`
+
+公开玩家主页，只返回非访客、状态正常的玩家。响应包含昵称、头像、IP 属地、积分、对局数、胜局、加入时间，以及最近 10 场公开对局；不返回邮箱、封禁原因或原始 IP。
+
+```json
+{
+  "user": {
+    "id": 513,
+    "username": "baba",
+    "nickname": "老叟戏顽童",
+    "avatar": "",
+    "totalScore": 7424,
+    "gamesPlayed": 4,
+    "wins": 3,
+    "createdAt": "2026-12-07T23:14:21.789695+08:00"
+  },
+  "history": []
+}
+```
 
 ### GET `/api/announcements`
 
@@ -58,7 +102,13 @@ Content-Type: application/json
 { "items": [{ "id": 1, "title": "欢迎", "content": "…", "active": true, "pinned": true }] }
 ```
 
-### GET `/api/books`
+### 静态资源缓存
+
+`/assets/*` 为带内容哈希的构建产物，返回 `Cache-Control: public, max-age=31536000, immutable`；`/audio/*` 缓存 1 天；`/uploads/*` 缓存 30 天。`index.html` 与 SPA fallback 始终 `no-cache`，确保部署后能发现新的 `buildId` 并自动刷新。
+
+### GET `/api/books?subject=&maxLevel=`
+
+按科目/最高级别返回分册汇总。
 
 ```json
 {
@@ -70,7 +120,7 @@ Content-Type: application/json
 
 ### GET `/api/works`
 
-查询参数：`page`、`pageSize`（1–100）、`search`、`book`、`unit`。仅返回已发布作品。
+查询参数：`page`、`pageSize`（1–100）、`search`、`subject`、`maxLevel`、`book`、`unit`。仅返回已发布作品。`maxLevel` 使用 `level_rank <= maxLevel`，高级别自动包含低级别。
 
 ### GET `/api/works/:id`
 
@@ -106,7 +156,9 @@ Content-Type: application/json
 
 输入题的 `options` 为四个空串，`mode` 为 `input`。
 
-### GET `/api/question-types`
+### GET `/api/question-types?subject=`
+
+按科目返回题型；英语为 `英语词汇`，语文为原有实词/默写等题型。
 
 ```json
 { "items": ["实词", "名句默写", "特殊句式"] }
@@ -125,6 +177,7 @@ limit 1–100，只统计至少完成 1 局的正常账号。
       "nickname": "江左梅郎",
       "username": "meilang",
       "avatar": "",
+      "ipLocation": "江苏",
       "totalScore": 2780,
       "gamesPlayed": 13,
       "wins": 7,
@@ -236,8 +289,10 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ### PATCH `/api/auth/profile`
 
 ```json
-{ "nickname": "新昵称", "avatar": "https://example.com/a.png" }
+{ "nickname": "新昵称" }
 ```
+
+头像只能通过 `POST /api/auth/avatar` 上传；本接口会忽略客户端传入的 `avatar` 字段。
 
 ### GET `/api/auth/history`
 
@@ -410,7 +465,7 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 { "guestToken": "...", "questionId": 2, "index": null, "text": "答案" }
 ```
 
-服务端用行锁处理并发提交，两位玩家可以真正同时作答。返回最新的 `host` / `guest` 两侧题目、比分，以及本次 `reveal`（正确答案与解析）。
+服务端用行锁处理并发提交，两位玩家可以真正同时作答。`POST /api/practice`、`/api/face-to-face`、`/api/face-to-face/local` 可带 `subject` 与 `maxLevel`；房间配置也包含同名字段。返回最新的 `host` / `guest` 两侧题目、比分，以及本次 `reveal`（正确答案与解析）。
 
 全部题目答完后返回 `status: "finished"` 与 `standings`。访客对战不写入排行榜，并在结束后清理。
 
@@ -440,7 +495,7 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ### GET `/api/admin/stats`
 
 ```json
-{ "users": 12, "works": 69, "questions": 2714, "matches": 345, "activeToday": 4 }
+{ "users": 15, "works": 76, "questions": 17331, "matches": 22, "activeToday": 4 }
 ```
 
 ### 作品

@@ -75,6 +75,8 @@ type RoomConfig struct {
 	MaxPlayers         int      `json:"maxPlayers"`
 	Rounds             int      `json:"rounds"`
 	SecondsPerQuestion int      `json:"secondsPerQuestion"`
+	Subject            string   `json:"subject"`
+	MaxLevel           int      `json:"maxLevel"`
 	WorkIDs            []int64  `json:"workIds"`
 	QTypes             []string `json:"qtypes"`
 	Difficulty         []int    `json:"difficulty"`
@@ -85,6 +87,8 @@ type PlayerView struct {
 	Username     string `json:"username"`
 	Nickname     string `json:"nickname"`
 	Avatar       string `json:"avatar"`
+	IPLocation   string `json:"ipLocation,omitempty"`
+	IsGuest      bool   `json:"isGuest,omitempty"`
 	Ready        bool   `json:"ready"`
 	Online       bool   `json:"online"`
 	Host         bool   `json:"host"`
@@ -225,12 +229,14 @@ type ChatRequest struct {
 }
 
 type ChatMessage struct {
-	UserID   int64  `json:"userId"`
-	Nickname string `json:"nickname"`
-	Avatar   string `json:"avatar"`
-	Content  string `json:"content"`
-	Time     int64  `json:"time"`
-	System   bool   `json:"system,omitempty"`
+	UserID     int64  `json:"userId"`
+	Nickname   string `json:"nickname"`
+	Avatar     string `json:"avatar"`
+	IPLocation string `json:"ipLocation,omitempty"`
+	IsGuest    bool   `json:"isGuest,omitempty"`
+	Content    string `json:"content"`
+	Time       int64  `json:"time"`
+	System     bool   `json:"system,omitempty"`
 }
 
 type VoiceRoster struct {
@@ -270,6 +276,8 @@ type createRoomRequest struct {
 	MaxPlayers         int      `json:"maxPlayers"`
 	Rounds             int      `json:"rounds"`
 	SecondsPerQuestion int      `json:"secondsPerQuestion"`
+	Subject            string   `json:"subject"`
+	MaxLevel           int      `json:"maxLevel"`
 	WorkIDs            []int64  `json:"workIds"`
 	QTypes             []string `json:"qtypes"`
 	Difficulty         []int    `json:"difficulty"`

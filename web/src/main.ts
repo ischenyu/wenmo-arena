@@ -39,6 +39,7 @@ router.afterEach((to) => {
     library: '题库',
     leaderboard: '排行榜',
     profile: '个人中心',
+    'public-profile': '玩家主页',
     admin: '后台管理',
   }
   const name = typeof to.name === 'string' ? to.name : ''

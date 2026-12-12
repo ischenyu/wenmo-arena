@@ -10,6 +10,8 @@ type User struct {
 	Role          string     `json:"role"`
 	Status        string     `json:"status"`
 	Avatar        string     `json:"avatar"`
+	LastIP        string     `json:"-"`
+	IPLocation    string     `json:"ipLocation,omitempty"`
 	TotalScore    int64      `json:"totalScore"`
 	GamesPlayed   int        `json:"gamesPlayed"`
 	Wins          int        `json:"wins"`
@@ -32,8 +34,11 @@ type UserWithSecret struct {
 type Work struct {
 	ID            int64      `json:"id"`
 	Title         string     `json:"title"`
+	Subject       string     `json:"subject"`
 	Book          string     `json:"book"`
 	Unit          string     `json:"unit"`
+	LevelRank     int        `json:"levelRank"`
+	LevelName     string     `json:"levelName"`
 	Description   string     `json:"description"`
 	Source        string     `json:"source"`
 	Status        string     `json:"status"`
@@ -80,8 +85,10 @@ func QuestionMode(options [4]string) string {
 
 type WorkFilter struct {
 	Search   string
+	Subject  string
 	Book     string
 	Unit     string
+	MaxLevel int
 	Status   string
 	Page     int
 	PageSize int
@@ -90,6 +97,8 @@ type WorkFilter struct {
 type QuestionFilter struct {
 	WorkID    int64
 	WorkIDs   []int64
+	Subject   string
+	MaxLevel  int
 	Search    string
 	QType     string
 	QTypes    []string
@@ -114,16 +123,50 @@ type BookSummary struct {
 	QuestionCount int    `json:"questionCount"`
 }
 
+type SubjectLevel struct {
+	Rank        int    `json:"rank"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type Subject struct {
+	Code        string         `json:"code"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Icon        string         `json:"icon"`
+	Levels      []SubjectLevel `json:"levels"`
+}
+
 type LeaderboardEntry struct {
 	Rank        int    `json:"rank"`
 	UserID      int64  `json:"userId"`
 	Nickname    string `json:"nickname"`
 	Username    string `json:"username"`
 	Avatar      string `json:"avatar"`
+	LastIP      string `json:"-"`
+	IPLocation  string `json:"ipLocation,omitempty"`
 	TotalScore  int64  `json:"totalScore"`
 	GamesPlayed int    `json:"gamesPlayed"`
 	Wins        int    `json:"wins"`
 	WinRate     int    `json:"winRate"`
+}
+
+// PublicUser 是个人主页对外展示的字段，不包含邮箱、封禁原因和原始 IP。
+type PublicUser struct {
+	ID          int64     `json:"id"`
+	Username    string    `json:"username"`
+	Nickname    string    `json:"nickname"`
+	Avatar      string    `json:"avatar"`
+	IPLocation  string    `json:"ipLocation,omitempty"`
+	TotalScore  int64     `json:"totalScore"`
+	GamesPlayed int       `json:"gamesPlayed"`
+	Wins        int       `json:"wins"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+type PublicProfile struct {
+	User    PublicUser     `json:"user"`
+	History []MatchHistory `json:"history"`
 }
 
 type MatchHistory struct {

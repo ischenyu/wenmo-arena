@@ -98,6 +98,7 @@ func (a *API) bindEmail(c *gin.Context) {
 		abort(c, http.StatusBadGateway, "验证邮件发送失败，请稍后重试")
 		return
 	}
+	a.rememberUserIP(c, &updated)
 	c.JSON(http.StatusOK, gin.H{"user": updated, "verificationSent": true})
 }
 

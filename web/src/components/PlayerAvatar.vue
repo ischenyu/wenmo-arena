@@ -24,6 +24,12 @@ const props = withDefaults(
   },
 )
 
+// 只允许显示本地上传的头像，避免历史外链或恶意 URL 被加载。
+const image = computed(() => {
+  const value = (props.avatar || '').trim()
+  return value.startsWith('/uploads/avatars/') ? value : ''
+})
+
 const initial = computed(() => {
   const name = (props.nickname || '客').trim()
   return name.slice(0, 1)
@@ -46,7 +52,7 @@ const style = computed(() => ({
     :style="{ width: `${size}px`, height: `${size}px` }"
   >
     <div class="avatar" :style="style">
-      <img v-if="avatar" :src="avatar" alt="" />
+      <img v-if="image" :src="image" alt="" />
       <span v-else class="initial">{{ initial }}</span>
     </div>
     <span v-if="!online" class="online-dot offline" title="离线" />

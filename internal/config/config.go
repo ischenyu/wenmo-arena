@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,42 +14,47 @@ import (
 // Config 是服务端的完整运行配置。所有配置项都可由环境变量覆盖，
 // 开发环境可直接放在项目根目录的 .env 中。
 type Config struct {
-	Env              string
-	Addr             string
-	DatabaseURL      string
-	DBMaxConns       int32
-	AutoMigrate      bool
-	SeedAdmin        bool
-	AdminUsername    string
-	AdminPassword    string
-	AdminNickname    string
-	JWTSecret        string
-	TokenTTL         time.Duration
-	WSTicketTTL      time.Duration
-	AllowedOrigins   []string
-	TrustedProxies   []string
-	WebDist          string
-	GameMinPlayers   int
-	GameMaxPlayers   int
-	DefaultRounds    int
-	DefaultSeconds   int
-	STUNURLs         []string
-	TURNURL          string
-	TURNUsername     string
-	TURNCredential   string
-	ServerTimeZone   string
-	MaxUploadBytes   int64
-	VoiceFrameMaxLen int
-	RealtimeEnabled  bool
-	Vercel           bool
-	AppBaseURL       string
-	SMTPHost         string
-	SMTPPort         int
-	SMTPTLS          bool
-	SMTPUsername     string
-	SMTPPassword     string
-	MailFrom         string
-	UploadDir        string
+	Env               string
+	BuildVersion      string
+	Addr              string
+	DatabaseURL       string
+	DBMaxConns        int32
+	AutoMigrate       bool
+	SeedAdmin         bool
+	AdminUsername     string
+	AdminPassword     string
+	AdminNickname     string
+	JWTSecret         string
+	TokenTTL          time.Duration
+	WSTicketTTL       time.Duration
+	AllowedOrigins    []string
+	TrustedProxies    []string
+	WebDist           string
+	GameMinPlayers    int
+	GameMaxPlayers    int
+	DefaultRounds     int
+	DefaultSeconds    int
+	STUNURLs          []string
+	TURNURL           string
+	TURNUsername      string
+	TURNCredential    string
+	ServerTimeZone    string
+	MaxUploadBytes    int64
+	VoiceFrameMaxLen  int
+	RealtimeEnabled   bool
+	Vercel            bool
+	AppBaseURL        string
+	SMTPHost          string
+	SMTPPort          int
+	SMTPTLS           bool
+	SMTPUsername      string
+	SMTPPassword      string
+	MailFrom          string
+	UploadDir         string
+	IPLocationEnabled bool
+	IPDBPath          string
+	IPDBURLs          []string
+	IPDBMaxAge        time.Duration
 }
 
 // Load 读取 .env（存在时）并构造配置。缺少关键配置时返回可读错误。
@@ -58,42 +64,51 @@ func Load() (*Config, error) {
 
 	isVercel := os.Getenv("VERCEL") != "" || os.Getenv("VERCEL_ENV") != "" || os.Getenv("VERCEL_URL") != ""
 	cfg := &Config{
-		Env:              env("APP_ENV", "development"),
-		Addr:             env("SERVER_ADDR", ":8080"),
-		DatabaseURL:      os.Getenv("DATABASE_URL"),
-		DBMaxConns:       int32(envInt("DB_MAX_CONNS", 20)),
-		AutoMigrate:      envBool("AUTO_MIGRATE", true),
-		SeedAdmin:        envBool("SEED_ADMIN", true),
-		AdminUsername:    env("ADMIN_USERNAME", "admin"),
-		AdminPassword:    env("ADMIN_PASSWORD", "Wenmo@2026"),
-		AdminNickname:    env("ADMIN_NICKNAME", "管理员"),
-		JWTSecret:        env("JWT_SECRET", ""),
-		TokenTTL:         envDuration("TOKEN_TTL", 7*24*time.Hour),
-		WSTicketTTL:      envDuration("WS_TICKET_TTL", 90*time.Second),
-		AllowedOrigins:   envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
-		TrustedProxies:   envList("TRUSTED_PROXIES", nil),
-		WebDist:          env("WEB_DIST", ""),
-		GameMinPlayers:   envInt("GAME_MIN_PLAYERS", 2),
-		GameMaxPlayers:   envInt("GAME_MAX_PLAYERS", 6),
-		DefaultRounds:    envInt("GAME_DEFAULT_ROUNDS", 8),
-		DefaultSeconds:   envInt("GAME_DEFAULT_SECONDS", 20),
-		STUNURLs:         envList("STUN_URLS", []string{"stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"}),
-		TURNURL:          os.Getenv("TURN_URL"),
-		TURNUsername:     os.Getenv("TURN_USERNAME"),
-		TURNCredential:   os.Getenv("TURN_CREDENTIAL"),
-		ServerTimeZone:   env("TZ", "Asia/Shanghai"),
-		MaxUploadBytes:   envInt64("MAX_UPLOAD_BYTES", 32<<20),
-		VoiceFrameMaxLen: envInt("VOICE_FRAME_MAX_BYTES", 4096),
-		RealtimeEnabled:  envBool("REALTIME_ENABLED", true),
-		Vercel:           isVercel,
-		AppBaseURL:       env("APP_BASE_URL", "http://localhost:8088"),
-		SMTPHost:         env("SMTP_HOST", ""),
-		SMTPPort:         envInt("SMTP_PORT", 587),
-		SMTPTLS:          envBool("SMTP_TLS", false),
-		SMTPUsername:     env("SMTP_USERNAME", ""),
-		SMTPPassword:     os.Getenv("SMTP_PASSWORD"),
-		MailFrom:         env("MAIL_FROM", ""),
-		UploadDir:        env("UPLOAD_DIR", "data/uploads"),
+		Env:               env("APP_ENV", "development"),
+		Addr:              env("SERVER_ADDR", ":8080"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		DBMaxConns:        int32(envInt("DB_MAX_CONNS", 20)),
+		AutoMigrate:       envBool("AUTO_MIGRATE", true),
+		SeedAdmin:         envBool("SEED_ADMIN", true),
+		AdminUsername:     env("ADMIN_USERNAME", "admin"),
+		AdminPassword:     env("ADMIN_PASSWORD", "Wenmo@2026"),
+		AdminNickname:     env("ADMIN_NICKNAME", "管理员"),
+		JWTSecret:         env("JWT_SECRET", ""),
+		TokenTTL:          envDuration("TOKEN_TTL", 7*24*time.Hour),
+		WSTicketTTL:       envDuration("WS_TICKET_TTL", 90*time.Second),
+		AllowedOrigins:    envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
+		TrustedProxies:    envList("TRUSTED_PROXIES", nil),
+		WebDist:           env("WEB_DIST", ""),
+		GameMinPlayers:    envInt("GAME_MIN_PLAYERS", 2),
+		GameMaxPlayers:    envInt("GAME_MAX_PLAYERS", 6),
+		DefaultRounds:     envInt("GAME_DEFAULT_ROUNDS", 8),
+		DefaultSeconds:    envInt("GAME_DEFAULT_SECONDS", 20),
+		STUNURLs:          envList("STUN_URLS", []string{"stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"}),
+		TURNURL:           os.Getenv("TURN_URL"),
+		TURNUsername:      os.Getenv("TURN_USERNAME"),
+		TURNCredential:    os.Getenv("TURN_CREDENTIAL"),
+		ServerTimeZone:    env("TZ", "Asia/Shanghai"),
+		MaxUploadBytes:    envInt64("MAX_UPLOAD_BYTES", 32<<20),
+		VoiceFrameMaxLen:  envInt("VOICE_FRAME_MAX_BYTES", 4096),
+		RealtimeEnabled:   envBool("REALTIME_ENABLED", true),
+		Vercel:            isVercel,
+		AppBaseURL:        env("APP_BASE_URL", "http://localhost:8088"),
+		SMTPHost:          env("SMTP_HOST", ""),
+		SMTPPort:          envInt("SMTP_PORT", 587),
+		SMTPTLS:           envBool("SMTP_TLS", false),
+		SMTPUsername:      env("SMTP_USERNAME", ""),
+		SMTPPassword:      os.Getenv("SMTP_PASSWORD"),
+		MailFrom:          env("MAIL_FROM", ""),
+		UploadDir:         env("UPLOAD_DIR", "data/uploads"),
+		IPLocationEnabled: envBool("IP_LOCATION_ENABLED", true),
+		IPDBPath:          env("IP_DB_PATH", "data/ip2region_v4.xdb"),
+		IPDBURLs: envList("IP_DB_URLS", []string{
+			"https://fastly.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
+			"https://gcore.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
+			"https://testingcf.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
+			"https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb",
+		}),
+		IPDBMaxAge: envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
 	}
 
 	if isVercel {
@@ -105,6 +120,9 @@ func Load() (*Config, error) {
 		}
 		if cfg.DBMaxConns > 5 {
 			cfg.DBMaxConns = 5
+		}
+		if os.Getenv("IP_DB_PATH") == "" {
+			cfg.IPDBPath = filepath.Join(os.TempDir(), "ip2region_v4.xdb")
 		}
 	}
 	if cfg.DatabaseURL == "" {
@@ -147,6 +165,10 @@ func Load() (*Config, error) {
 	}
 	cfg.AllowedOrigins = compact(cfg.AllowedOrigins)
 	cfg.STUNURLs = compact(cfg.STUNURLs)
+	cfg.IPDBURLs = compact(cfg.IPDBURLs)
+	if cfg.IPDBMaxAge <= 0 {
+		cfg.IPDBMaxAge = 7 * 24 * time.Hour
+	}
 	return cfg, nil
 }
 

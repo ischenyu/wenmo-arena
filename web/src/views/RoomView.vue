@@ -7,7 +7,7 @@ import { useSocketStore } from '@/lib/socket'
 import { useVoiceStore } from '@/stores/voice'
 import { useUIStore } from '@/stores/ui'
 import { sfx } from '@/lib/sfx'
-import type { RoomConfig, Work } from '@/types'
+import type { RoomConfig, Subject, Work } from '@/types'
 import { api } from '@/lib/api'
 import BaseModal from '@/components/BaseModal.vue'
 import RoomSettingsForm from '@/components/RoomSettingsForm.vue'
@@ -45,10 +45,13 @@ const roomError = ref('')
 const copyLabel = ref('复制房号')
 const works = ref<Work[]>([])
 const qtypes = ref<string[]>([])
+const subjects = ref<Subject[]>([])
 const draft = reactive<RoomConfig>({
   maxPlayers: 4,
   rounds: 8,
   secondsPerQuestion: 20,
+  subject: 'chinese',
+  maxLevel: 0,
   workIds: [],
   qtypes: [],
   difficulty: [],
@@ -375,12 +378,14 @@ onMounted(async () => {
     }
   }, 9000)
   try {
-    const [workData, typeData] = await Promise.all([
+    const [workData, typeData, subjectData] = await Promise.all([
       api.works({ pageSize: 100 }),
       api.questionTypes(),
+      api.subjects(),
     ])
     works.value = workData.items
     qtypes.value = typeData.items
+    subjects.value = subjectData.items
   } catch {
     /* 设置面板可稍后加载 */
   }
@@ -546,11 +551,24 @@ onBeforeUnmount(() => {
                     :online="player.online"
                   />
                 </div>
-                <strong
+                <RouterLink
+                  v-if="!player.isGuest"
+                  :to="`/users/${player.userId}`"
+                  class="seat-name"
+                >
+                  <strong
+                    >{{ player.nickname
+                    }}<em v-if="player.userId === auth.user?.id">（我）</em></strong
+                  >
+                </RouterLink>
+                <strong v-else
                   >{{ player.nickname
                   }}<em v-if="player.userId === auth.user?.id">（我）</em></strong
                 >
                 <span class="seat-user">@{{ player.username }}</span>
+                <span v-if="player.ipLocation" class="seat-ip"
+                  >IP属地：{{ player.ipLocation }}</span
+                >
                 <span class="seat-state">
                   <i :class="{ on: player.online }" />{{
                     player.online ? (player.ready ? '已准备' : '等待准备') : '暂离'
@@ -636,7 +654,18 @@ onBeforeUnmount(() => {
                       :ring="false"
                     />
                     <div>
-                      <span class="chat-name">{{ msg.nickname }}</span>
+                      <RouterLink
+                        v-if="!msg.isGuest"
+                        :to="`/users/${msg.userId}`"
+                        class="chat-name"
+                      >
+                        {{ msg.nickname
+                        }}<small v-if="msg.ipLocation"> · {{ msg.ipLocation }}</small>
+                      </RouterLink>
+                      <span v-else class="chat-name"
+                        >{{ msg.nickname
+                        }}<small v-if="msg.ipLocation"> · {{ msg.ipLocation }}</small></span
+                      >
                       <p>{{ msg.content }}</p>
                     </div>
                   </template>
@@ -870,7 +899,18 @@ onBeforeUnmount(() => {
                       :ring="false"
                     />
                     <div>
-                      <span class="chat-name">{{ msg.nickname }}</span>
+                      <RouterLink
+                        v-if="!msg.isGuest"
+                        :to="`/users/${msg.userId}`"
+                        class="chat-name"
+                      >
+                        {{ msg.nickname
+                        }}<small v-if="msg.ipLocation"> · {{ msg.ipLocation }}</small>
+                      </RouterLink>
+                      <span v-else class="chat-name"
+                        >{{ msg.nickname
+                        }}<small v-if="msg.ipLocation"> · {{ msg.ipLocation }}</small></span
+                      >
                       <p>{{ msg.content }}</p>
                     </div>
                   </template>
@@ -888,7 +928,12 @@ onBeforeUnmount(() => {
     </div>
 
     <BaseModal :open="settingsOpen" title="房间设置" width="620px" @close="settingsOpen = false">
-      <RoomSettingsForm v-model="draft" :works="works" :qtypes="qtypes" />
+      <RoomSettingsForm
+        v-model="draft"
+        :works="works"
+        :qtypes="qtypes"
+        :subjects="subjects"
+      />
       <template #footer>
         <button type="button" class="btn btn-ghost" @click="settingsOpen = false">取消</button>
         <button type="button" class="btn" @click="saveSettings">保存设置</button>
@@ -1226,6 +1271,22 @@ onBeforeUnmount(() => {
   font-size: 0.56rem;
 }
 
+.seat-name {
+  display: block;
+  max-width: 100%;
+  color: inherit;
+}
+
+.seat-name:hover {
+  color: var(--gold-bright);
+}
+
+.seat-ip {
+  color: var(--muted);
+  opacity: 0.78;
+  font-size: 0.52rem;
+}
+
 .seat-state {
   display: flex;
   align-items: center;
@@ -1397,6 +1458,15 @@ onBeforeUnmount(() => {
 .chat-name {
   color: var(--gold-dim);
   font-size: 0.56rem;
+}
+
+a.chat-name:hover {
+  color: var(--gold-bright);
+}
+
+.chat-name small {
+  color: var(--muted);
+  font-size: 0.5rem;
 }
 
 .chat-msg p {
@@ -1977,6 +2047,7 @@ onBeforeUnmount(() => {
   color: var(--text-soft);
   font-size: 0.7rem;
   line-height: 1.7;
+  white-space: pre-line;
 }
 
 .reveal-players {

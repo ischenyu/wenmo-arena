@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/lib/api'
 import { useUIStore } from '@/stores/ui'
 import { sfx } from '@/lib/sfx'
-import type { ModeQuestion, PracticeAnswerResult, Work } from '@/types'
+import type { ModeQuestion, PracticeAnswerResult, Subject, Work } from '@/types'
 import PlayerAvatar from '@/components/PlayerAvatar.vue'
+import BaseSelect from '@/components/BaseSelect.vue'
+import SubjectChooser from '@/components/SubjectChooser.vue'
 import { useAuthStore } from '@/stores/auth'
 
 type Phase = 'setup' | 'playing' | 'result'
@@ -15,6 +17,7 @@ const ui = useUIStore()
 const auth = useAuthStore()
 const works = ref<Work[]>([])
 const qtypes = ref<string[]>([])
+const subjects = ref<Subject[]>([])
 const phase = ref<Phase>('setup')
 const loading = ref(false)
 const starting = ref(false)
@@ -28,13 +31,32 @@ const score = ref(0)
 const correctCount = ref(0)
 const inputEl = ref<HTMLInputElement | null>(null)
 
-const config = reactive({ rounds: 10, workId: 0, qtype: '', difficulty: [] as number[] })
+const config = reactive({
+  rounds: 10,
+  subject: 'chinese',
+  maxLevel: 0,
+  workId: 0,
+  qtype: '',
+  difficulty: [] as number[],
+})
 const roundOptions = [5, 10, 15]
 const difficultyOptions = [
   { value: 1, label: '简单' },
   { value: 2, label: '中等' },
   { value: 3, label: '困难' },
 ]
+const workOptions = computed(() => [
+  { value: 0, label: '全部题库' },
+  ...works.value.map((work) => ({
+    value: work.id,
+    label: work.title,
+    hint: [work.levelName, work.book].filter(Boolean).join(' · '),
+  })),
+])
+const qtypeOptions = computed(() => [
+  { value: '', label: '不限题型' },
+  ...qtypes.value.map((type) => ({ value: type, label: type })),
+])
 const question = computed(() => questions.value[index.value] || null)
 const progress = computed(() =>
   questions.value.length ? (index.value / questions.value.length) * 100 : 0,
@@ -56,6 +78,8 @@ async function startPractice() {
     sfx.start()
     const data = await api.startPractice({
       rounds: config.rounds,
+      subject: config.subject,
+      maxLevel: config.maxLevel,
       workIds: config.workId ? [config.workId] : [],
       qtypes: config.qtype ? [config.qtype] : [],
       difficulty: config.difficulty,
@@ -149,18 +173,38 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') void submitAnswer()
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', onKeydown)
+async function loadFilterData() {
   try {
     const [workData, typeData] = await Promise.all([
-      api.works({ pageSize: 100 }),
-      api.questionTypes(),
+      api.works({ pageSize: 100, subject: config.subject, maxLevel: config.maxLevel }),
+      api.questionTypes(config.subject),
     ])
     works.value = workData.items
     qtypes.value = typeData.items
   } catch {
     /* 默认全题库也能练习 */
   }
+}
+
+watch(
+  () => [config.subject, config.maxLevel],
+  () => {
+    config.workId = 0
+    config.qtype = ''
+    config.difficulty = []
+    void loadFilterData()
+  },
+)
+
+onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
+  try {
+    const data = await api.subjects()
+    subjects.value = data.items
+  } catch {
+    /* 使用默认语文科目 */
+  }
+  await loadFilterData()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
@@ -193,6 +237,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <p>做完马上看答案和解析。</p>
           </div>
         </div>
+        <div class="subject-block">
+          <SubjectChooser
+            v-model:subject="config.subject"
+            v-model:max-level="config.maxLevel"
+            :subjects="subjects"
+          />
+        </div>
         <div class="setup-grid">
           <div class="field">
             <label>题目数量</label>
@@ -210,19 +261,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
           <div class="field">
             <label>篇目范围</label>
-            <select v-model.number="config.workId">
-              <option :value="0">全部题库</option>
-              <option v-for="work in works" :key="work.id" :value="work.id">
-                {{ work.title }}
-              </option>
-            </select>
+            <BaseSelect
+              v-model="config.workId"
+              :options="workOptions"
+              placeholder="全部题库"
+              aria-label="选择篇目范围"
+            />
           </div>
           <div class="field">
             <label>题型</label>
-            <select v-model="config.qtype">
-              <option value="">不限题型</option>
-              <option v-for="type in qtypes" :key="type" :value="type">{{ type }}</option>
-            </select>
+            <BaseSelect
+              v-model="config.qtype"
+              :options="qtypeOptions"
+              placeholder="不限题型"
+              aria-label="选择题型"
+            />
           </div>
           <div class="field">
             <label>难度</label>
@@ -354,16 +407,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="side-score">{{ score }}<small> 分</small></div>
           <div class="side-stats">
             <div>
-              <b>{{ correctCount }}</b
-              ><span>答对</span>
+              <b>{{ correctCount }}</b><span>答对</span>
             </div>
             <div>
-              <b>{{ index + (result ? 1 : 0) }}</b
-              ><span>已答</span>
+              <b>{{ index + (result ? 1 : 0) }}</b><span>已答</span>
             </div>
             <div>
-              <b>{{ questions.length }}</b
-              ><span>总题数</span>
+              <b>{{ questions.length }}</b><span>总题数</span>
             </div>
           </div>
           <div class="side-tip">选好答案再提交。练习不扣分，答错也能马上看解析。</div>
@@ -382,12 +432,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <div class="result-score">{{ score }} <small>分</small></div>
         <div class="result-breakdown">
           <div>
-            <b>{{ correctCount }}</b
-            ><span>答对</span>
+            <b>{{ correctCount }}</b><span>答对</span>
           </div>
           <div>
-            <b>{{ questions.length - correctCount }}</b
-            ><span>答错</span>
+            <b>{{ questions.length - correctCount }}</b><span>答错</span>
           </div>
           <div>
             <b>{{ accuracy }}%</b><span>正确率</span>
@@ -473,6 +521,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   margin: 0.15rem 0 0;
   color: var(--muted);
   font-size: 0.72rem;
+}
+
+.subject-block {
+  margin-bottom: 1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
 }
 
 .setup-grid {
@@ -852,6 +908,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   color: var(--text-soft);
   font-size: 0.72rem;
   line-height: 1.7;
+  white-space: pre-line;
 }
 
 .p-next {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/lib/api'
 import { useUIStore } from '@/stores/ui'
-import type { BookSummary, Question, Work } from '@/types'
+import type { BookSummary, Question, Subject, Work } from '@/types'
 import WorkCard from '@/components/WorkCard.vue'
 import BaseModal from '@/components/BaseModal.vue'
 import Pagination from '@/components/Pagination.vue'
+import BaseSelect from '@/components/BaseSelect.vue'
 
 const route = useRoute()
 const ui = useUIStore()
@@ -14,6 +15,9 @@ const ui = useUIStore()
 const works = ref<Work[]>([])
 const books = ref<BookSummary[]>([])
 const qtypes = ref<string[]>([])
+const subjects = ref<Subject[]>([])
+const activeSubject = ref('')
+const maxLevel = ref(0)
 const total = ref(0)
 const page = ref(1)
 const pageSize = 12
@@ -28,6 +32,18 @@ const detailLoading = ref(false)
 const detailOpen = ref(false)
 let searchTimer: number | undefined
 
+const currentSubject = computed(() =>
+  subjects.value.find((item) => item.code === activeSubject.value),
+)
+const levelOptions = computed(() => [
+  { value: 0, label: '全部级别' },
+  ...(currentSubject.value?.levels || []).map((level) => ({
+    value: level.rank,
+    label: level.name,
+    hint: level.description,
+  })),
+])
+
 async function loadWorks() {
   loading.value = true
   try {
@@ -35,6 +51,8 @@ async function loadWorks() {
       page: page.value,
       pageSize,
       search: search.value.trim(),
+      subject: activeSubject.value,
+      maxLevel: maxLevel.value,
       book: activeBook.value,
     })
     works.value = data.items
@@ -48,12 +66,31 @@ async function loadWorks() {
 
 async function loadMeta() {
   try {
-    const [bookData, typeData] = await Promise.all([api.books(), api.questionTypes()])
+    const [bookData, typeData] = await Promise.all([
+      api.books(activeSubject.value, maxLevel.value),
+      api.questionTypes(activeSubject.value),
+    ])
     books.value = bookData.items
     qtypes.value = typeData.items
   } catch {
     /* ignore */
   }
+}
+
+function chooseSubject(code: string) {
+  if (code === activeSubject.value) return
+  activeSubject.value = code
+  maxLevel.value = 0
+  activeBook.value = ''
+  page.value = 1
+  void Promise.all([loadWorks(), loadMeta()])
+}
+
+function chooseLevel(value: string | number) {
+  maxLevel.value = Number(value)
+  activeBook.value = ''
+  page.value = 1
+  void Promise.all([loadWorks(), loadMeta()])
 }
 
 function changePage(next: number) {
@@ -76,8 +113,10 @@ function clearSearch() {
 function resetFilters() {
   search.value = ''
   activeBook.value = ''
+  activeSubject.value = ''
+  maxLevel.value = 0
   page.value = 1
-  void loadWorks()
+  void Promise.all([loadWorks(), loadMeta()])
 }
 
 function onSearchInput() {
@@ -131,6 +170,12 @@ watch(
 )
 
 onMounted(async () => {
+  try {
+    const data = await api.subjects()
+    subjects.value = data.items
+  } catch {
+    /* ignore */
+  }
   await Promise.all([loadWorks(), loadMeta()])
   const workId = Number(route.query.work)
   if (workId) {
@@ -159,16 +204,13 @@ onMounted(async () => {
         </div>
         <div class="head-stats">
           <div>
-            <b>{{ total }}</b
-            ><span>篇作品</span>
+            <b>{{ total }}</b><span>篇作品</span>
           </div>
           <div>
-            <b>{{ books.length }}</b
-            ><span>个分册</span>
+            <b>{{ books.length }}</b><span>个分册</span>
           </div>
           <div>
-            <b>{{ qtypes.length }}</b
-            ><span>种题型</span>
+            <b>{{ qtypes.length }}</b><span>种题型</span>
           </div>
         </div>
       </header>
@@ -184,6 +226,35 @@ onMounted(async () => {
           />
           <button v-if="search" type="button" class="clear-search" @click="clearSearch">×</button>
         </div>
+        <div class="subject-chips">
+          <button
+            type="button"
+            class="book-chip"
+            :class="{ active: !activeSubject }"
+            @click="chooseSubject('')"
+          >
+            全部学科
+          </button>
+          <button
+            v-for="subject in subjects"
+            :key="subject.code"
+            type="button"
+            class="book-chip"
+            :class="{ active: activeSubject === subject.code }"
+            @click="chooseSubject(subject.code)"
+          >
+            {{ subject.name }}
+          </button>
+          <div v-if="currentSubject?.levels.length" class="library-level">
+            <BaseSelect
+              :model-value="maxLevel"
+              :options="levelOptions"
+              size="sm"
+              aria-label="选择词汇级别"
+              @update:model-value="chooseLevel"
+            />
+          </div>
+        </div>
         <div class="book-chips">
           <button
             type="button"
@@ -191,7 +262,7 @@ onMounted(async () => {
             :class="{ active: !activeBook }"
             @click="chooseBook('')"
           >
-            全部
+            全部分册
           </button>
           <button
             v-for="book in books"
@@ -268,8 +339,7 @@ onMounted(async () => {
             <p class="qi-text">{{ q.question }}</p>
             <div v-if="q.mode === 'choice'" class="qi-options">
               <span v-for="(opt, oi) in q.options" :key="oi">
-                <b>{{ String.fromCharCode(65 + oi) }}</b
-                >{{ opt }}
+                <b>{{ String.fromCharCode(65 + oi) }}</b>{{ opt }}
               </span>
             </div>
             <span v-else class="qi-input-hint">本题为输入作答，答案将在对局中校验。</span>
@@ -385,10 +455,22 @@ onMounted(async () => {
   color: var(--muted);
 }
 
-.book-chips {
+.book-chips,
+.subject-chips {
   display: flex;
+  align-items: center;
   gap: 0.4rem;
   flex-wrap: wrap;
+}
+
+.subject-chips {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.library-level {
+  width: 180px;
+  margin-left: auto;
 }
 
 .book-chip {

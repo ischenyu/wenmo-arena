@@ -14,6 +14,7 @@ import { useSocketStore } from '@/lib/socket'
 import { useVoiceStore } from '@/stores/voice'
 import { useUIStore } from '@/stores/ui'
 import { bindMusic } from '@/lib/music'
+import { api } from '@/lib/api'
 
 const auth = useAuthStore()
 const app = useAppStore()
@@ -25,6 +26,13 @@ const route = useRoute()
 const router = useRouter()
 
 const showHeader = computed(() => !route.meta.hideHeader)
+// 面对面 PK 自己已有静态背景；关闭全局动态模糊背景，避免高分屏核显重复合成。
+const showFreshBackground = computed(() => route.name !== 'face')
+const updateAvailable = ref(false)
+const BUILD_ID_KEY = 'wenmo.build.id'
+let buildPollTimer: number | undefined
+let reloadTimer: number | undefined
+let reloading = false
 const showConnectionBanner = computed(
   () => auth.isLoggedIn && app.realtimeEnabled && !socket.isOpen && route.name !== 'login',
 )
@@ -36,6 +44,47 @@ function closeDuplicateWindow() {
   window.setTimeout(() => {
     if (!window.closed) duplicateHint.value = true
   }, 200)
+}
+
+// 静态资源带内容哈希并长期缓存；这里用 index.html 计算出的构建标识
+// 判断服务器是否已经换了新前端。旧页面检测到变化后提示并自动刷新。
+function applyBuildId(buildId?: string) {
+  if (!import.meta.env.PROD || !buildId || reloading) return
+  let stored = ''
+  try {
+    // 用 sessionStorage 按标签页记录，避免一个标签页刷新后
+    // 其他旧标签页误以为已经是最新版本。
+    stored = sessionStorage.getItem(BUILD_ID_KEY) || ''
+    if (!stored) {
+      sessionStorage.setItem(BUILD_ID_KEY, buildId)
+      return
+    }
+    if (stored === buildId) return
+    // 先写入新标识，避免刷新后再次判定为旧版本造成循环刷新。
+    sessionStorage.setItem(BUILD_ID_KEY, buildId)
+  } catch {
+    return
+  }
+  updateAvailable.value = true
+  reloading = true
+  reloadTimer = window.setTimeout(() => window.location.reload(), 1800)
+}
+
+async function pollBuildId() {
+  try {
+    const config = await api.publicConfig()
+    applyBuildId(config.buildId)
+  } catch {
+    /* 网络异常时保持当前页面，不打断答题 */
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') void pollBuildId()
+}
+
+function reloadNow() {
+  window.location.reload()
 }
 
 async function handleAuthExpired() {
@@ -78,6 +127,7 @@ watch(
 onMounted(async () => {
   window.addEventListener('wenmo:auth-expired', handleAuthExpired)
   await app.load()
+  applyBuildId(app.config?.buildId)
   await auth.init()
   room.init()
   voice.init()
@@ -85,16 +135,30 @@ onMounted(async () => {
     socket.connect().catch(() => undefined)
   }
   syncMusic()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  buildPollTimer = window.setInterval(() => void pollBuildId(), 5 * 60 * 1000)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('wenmo:auth-expired', handleAuthExpired)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (buildPollTimer) window.clearInterval(buildPollTimer)
+  if (reloadTimer) window.clearTimeout(reloadTimer)
 })
 </script>
 
 <template>
-  <FreshBackground />
+  <FreshBackground v-if="showFreshBackground" />
   <AppHeader v-if="showHeader" />
+  <div
+    v-if="!showHeader"
+    class="latency-float"
+    :class="{ 'latency-below': route.name === 'face' }"
+    :title="socket.isOpen ? '与服务器的实时延迟' : '正在连接服务器'"
+  >
+    <i :class="{ on: socket.isOpen }" />
+    {{ socket.isOpen ? `${socket.latency} ms` : '-- ms' }}
+  </div>
   <Transition name="fade">
     <div v-if="showConnectionBanner" class="connection-banner">
       <span class="spinner" />
@@ -147,6 +211,17 @@ onBeforeUnmount(() => {
 
   <MusicPlayer v-if="!route.meta.hideMusic" />
   <ToastStack />
+
+  <Transition name="fade">
+    <div v-if="updateAvailable" class="update-mask">
+      <div class="update-card panel">
+        <span class="update-mark">新</span>
+        <h2>发现新版本</h2>
+        <p>正在刷新并加载最新资源，请稍候…</p>
+        <button type="button" class="btn btn-sm" @click="reloadNow">立即刷新</button>
+      </div>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -330,6 +405,92 @@ main {
     left: 10px;
     right: auto;
     bottom: 62px;
+  }
+}
+.latency-float {
+  position: fixed;
+  z-index: 950;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(12, 18, 29, 0.9);
+  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.latency-float i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.latency-float i.on {
+  background: var(--jade);
+  box-shadow: 0 0 7px rgba(105, 198, 164, 0.6);
+}
+
+.latency-float.latency-below {
+  top: 74px;
+}
+
+.update-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(8, 13, 22, 0.62);
+}
+
+.update-card {
+  width: min(360px, 100%);
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.update-mark {
+  width: 42px;
+  height: 42px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(18, 163, 124, 0.12);
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.update-card h2 {
+  margin: 0.65rem 0 0.35rem;
+  color: var(--paper);
+  font-size: 1.1rem;
+}
+
+.update-card p {
+  margin: 0 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+@media (max-width: 680px) {
+  .latency-float {
+    top: 10px;
+    right: 10px;
+  }
+
+  .latency-float.latency-below {
+    top: 68px;
   }
 }
 </style>

@@ -72,6 +72,13 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+/* 高分屏下全屏噪点纹理需要额外合成，视觉收益很低，直接关闭。 */
+@media (min-width: 1600px) {
+  body::before {
+    display: none;
+  }
+}
+
 #app {
   min-height: 100vh;
   isolation: isolate;

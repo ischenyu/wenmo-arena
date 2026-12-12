@@ -235,7 +235,10 @@ func (s *Store) DeletePractice(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Store) DeleteFaceMatch(ctx context.Context, id string) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM face_matches WHERE id=$1`, id)
+// CleanupFaceMatches removes old finished matches that are no longer needed by
+// the result page. Guest participants are also removed by CleanupGuests.
+func (s *Store) CleanupFaceMatches(ctx context.Context) error {
+	_, err := s.Pool.Exec(ctx, `DELETE FROM face_matches
+		WHERE status='finished' AND finished_at < now() - interval '24 hours'`)
 	return err
 }

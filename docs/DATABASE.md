@@ -11,8 +11,8 @@
 
 | 项目 | 数量 |
 | --- | --- |
-| `works` | 69 |
-| `questions` | 2714 |
+| `works` | 76 |
+| `questions` | 17331 |
 
 导入脚本生成的 `works` / `questions` 表结构保持兼容；应用只通过迁移追加列与业务表。
 
@@ -82,7 +82,8 @@ works 1 ───────< questions
 | nickname | TEXT | NOT NULL | 显示名 |
 | role | TEXT | 默认 player | `player` / `admin` |
 | status | TEXT | 默认 active | `active` / `disabled` |
-| avatar | TEXT | 默认 '' | 头像 URL |
+| avatar | TEXT | 默认 '' | 本地上传头像地址（`/uploads/avatars/...`） |
+| last_ip | TEXT | 默认 '' | 最近一次请求 IP，仅服务端使用 |
 | total_score | BIGINT | 默认 0 | 累计积分 |
 | games_played | INTEGER | 默认 0 | 累计对局 |
 | wins | INTEGER | 默认 0 | 第一名次数 |
@@ -90,17 +91,24 @@ works 1 ───────< questions
 | last_login_at | TIMESTAMPTZ | 可空 | |
 | is_guest | BOOLEAN | 默认 false | 访客临时账号；不计入排行榜，24 小时后清理 |
 
-### 4.2 works 追加列
+### 4.2 科目与等级
+
+`subjects(code, name, description, icon, sort_order, active)` 保存科目；`subject_levels(subject_code, rank, name, description)` 保存科目内等级。作品通过 `works.subject` 和 `works.level_rank` 归属科目/等级，题目通过 `work_id` 关联。英语导入的题目 `qtype='英语词汇'`，单词为 `question`，四个释义为选项。
+
+### 4.3 works 追加列
 
 | 字段 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
+| subject | TEXT | 'chinese' | 所属科目 |
+| level_rank | INTEGER | 0 | 科目内等级，越大越高 |
+| level_name | TEXT | '' | 等级显示名 |
 | difficulty | INTEGER | 2 | 1–3 |
 | status | TEXT | published | `published` / `draft` |
 | source | TEXT | imported | `imported` / `custom` |
 | created_by | BIGINT | 可空 | FK users，ON DELETE SET NULL |
 | updated_at | TIMESTAMPTZ | now() | |
 
-### 4.3 questions 追加列
+### 4.4 questions 追加列
 
 | 字段 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
@@ -111,7 +119,7 @@ works 1 ───────< questions
 | answer_accept | TEXT | '' | 输入题可接受答案，换行或 \| 分隔 |
 | updated_at | TIMESTAMPTZ | now() | |
 
-### 4.4 matches
+### 4.5 matches
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -124,7 +132,7 @@ works 1 ───────< questions
 | started_at | TIMESTAMPTZ | |
 | ended_at | TIMESTAMPTZ | |
 
-### 4.5 match_players
+### 4.6 match_players
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -136,7 +144,7 @@ works 1 ───────< questions
 
 主键：`(match_id, user_id)`。
 
-### 4.6 match_answers
+### 4.7 match_answers
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -151,7 +159,7 @@ works 1 ───────< questions
 
 主键：`(match_id, user_id, question_id)`。
 
-### 4.7 practice_sessions
+### 4.8 practice_sessions
 
 支撑无需 WebSocket 的单人练习，可在 Vercel Serverless 环境使用。
 
@@ -164,7 +172,7 @@ works 1 ───────< questions
 | score / correct_count | INTEGER | 累计得分 / 答对数 |
 | started_at / updated_at / finished_at | TIMESTAMPTZ | |
 
-### 4.8 face_matches
+### 4.9 face_matches
 
 面对面 PK 的数据库会话。
 
@@ -185,13 +193,13 @@ works 1 ───────< questions
 
 练习不会写入排行榜。访客练习完成后删除会话；访客面对面在结束后删除 `face_matches`，不写 `matches`。正式账号面对面复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
 
-### 4.9 announcements / password_resets / security_events
+### 4.10 announcements / password_resets / security_events
 
 - `announcements`：大厅公告，`active`、`pinned`、`created_by`。
 - `password_resets`：一次性密码重置 token 的 SHA-256 哈希、30 分钟过期时间。
 - `security_events`：请求频率、答题速度等异常事件与封禁审计。
 
-### 4.10 新增索引
+### 4.11 新增索引
 
 ```sql
 idx_w_book(book)

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { BookSummary, RoomConfig, Work } from '@/types'
+import { computed, onMounted, ref, watch } from 'vue'
+import type { BookSummary, RoomConfig, Subject, Work } from '@/types'
+import SubjectChooser from '@/components/SubjectChooser.vue'
+import { api } from '@/lib/api'
 
 const config = defineModel<RoomConfig>({ required: true })
 const props = withDefaults(
@@ -9,14 +11,16 @@ const props = withDefaults(
     maxPlayers?: number
     works: Work[]
     qtypes: string[]
+    subjects?: Subject[]
     books?: BookSummary[]
     disabled?: boolean
   }>(),
-  { minPlayers: 2, maxPlayers: 6, books: () => [], disabled: false },
+  { minPlayers: 2, maxPlayers: 6, subjects: () => [], books: () => [], disabled: false },
 )
 
 const workSearch = ref('')
 const worksOpen = ref(false)
+const subjectQtypes = ref<string[]>(props.qtypes)
 const playerOptions = computed(() =>
   Array.from({ length: props.maxPlayers - props.minPlayers + 1 }, (_, i) => props.minPlayers + i),
 )
@@ -26,10 +30,18 @@ const difficulties = [
   { value: 3, label: '困难' },
 ]
 
+const scopedWorks = computed(() =>
+  props.works.filter(
+    (work) =>
+      (!config.value.subject || work.subject === config.value.subject) &&
+      (!config.value.maxLevel || (work.levelRank || 0) <= config.value.maxLevel),
+  ),
+)
+
 const filteredWorks = computed(() => {
   const key = workSearch.value.trim().toLowerCase()
-  if (!key) return props.works.slice(0, 80)
-  return props.works
+  if (!key) return scopedWorks.value.slice(0, 80)
+  return scopedWorks.value
     .filter(
       (w) =>
         w.title.toLowerCase().includes(key) ||
@@ -41,7 +53,7 @@ const filteredWorks = computed(() => {
 
 const selectedWorkNames = computed(() => {
   if (!config.value.workIds.length) return '全部题库'
-  const names = props.works
+  const names = scopedWorks.value
     .filter((w) => config.value.workIds.includes(w.id))
     .map((w) => w.title.replace(/[《》]/g, ''))
   return names.length > 2
@@ -63,10 +75,63 @@ function setAllWorks() {
   config.value.workIds = []
   worksOpen.value = false
 }
+
+async function loadQtypes() {
+  try {
+    const data = await api.questionTypes(config.value.subject)
+    subjectQtypes.value = data.items
+  } catch {
+    subjectQtypes.value = props.qtypes
+  }
+}
+
+function resetForSubjectChange() {
+  config.value.workIds = []
+  config.value.qtypes = []
+  workSearch.value = ''
+  worksOpen.value = false
+}
+
+function onSubjectChange(value: string) {
+  config.value.subject = value
+  config.value.maxLevel = 0
+  resetForSubjectChange()
+  void loadQtypes()
+}
+
+function onLevelChange(value: number) {
+  config.value.maxLevel = value
+  resetForSubjectChange()
+  void loadQtypes()
+}
+
+watch(
+  () => props.qtypes,
+  (value) => {
+    if (!subjectQtypes.value.length) subjectQtypes.value = value
+  },
+)
+
+onMounted(() => void loadQtypes())
 </script>
 
 <template>
   <div class="settings-form" :class="{ disabled }">
+    <div v-if="subjects.length" class="setting-block">
+      <div class="setting-label">
+        <span>科目与级别</span>
+        <small>高级别自动包含低级别</small>
+      </div>
+      <SubjectChooser
+        :subject="config.subject"
+        :max-level="config.maxLevel"
+        :subjects="subjects"
+        compact
+        @update:subject="onSubjectChange"
+        @update:max-level="onLevelChange"
+      />
+    </div>
+
     <div class="setting-row">
       <div class="setting-label">
         <span>房间人数</span>
@@ -149,7 +214,7 @@ function setAllWorks() {
       </div>
       <div class="chip-row scroll">
         <button
-          v-for="t in qtypes.slice(0, 24)"
+          v-for="t in subjectQtypes.slice(0, 24)"
           :key="t"
           type="button"
           class="select-chip small"

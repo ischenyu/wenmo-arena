@@ -82,5 +82,6 @@ func (a *API) uploadAvatar(c *gin.Context) {
 		writeStoreError(c, err)
 		return
 	}
+	a.rememberUserIP(c, &updated)
 	c.JSON(http.StatusOK, gin.H{"user": updated, "avatar": avatar})
 }

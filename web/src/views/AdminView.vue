@@ -626,7 +626,8 @@ watch(
                     >
                     <small
                       >@{{ user.username
-                      }}<template v-if="user.email"> · {{ user.email }}</template></small
+                      }}<template v-if="user.ipLocation"> · {{ user.ipLocation }}</template
+                      ><template v-if="user.email"> · {{ user.email }}</template></small
                     >
                   </div>
                 </div>

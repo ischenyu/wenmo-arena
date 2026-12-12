@@ -101,8 +101,8 @@ export const useAuthStore = defineStore('auth', () => {
     initialized.value = true
   }
 
-  async function updateProfile(nickname: string, avatar: string) {
-    const data = await api.updateProfile({ nickname, avatar })
+  async function updateProfile(nickname: string) {
+    const data = await api.updateProfile({ nickname })
     user.value = data.user
     if (data.user.isGuest) localStorage.removeItem(USER_KEY)
     else cacheUser(data.user)

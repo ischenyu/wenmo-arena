@@ -13,7 +13,9 @@ import type {
   MetaStats,
   Page,
   PublicConfig,
+  PublicProfile,
   Question,
+  Subject,
   RoomView,
   SecurityEvent,
   User,
@@ -112,12 +114,17 @@ export const api = {
   health: () => request<{ status: string; online: number }>('/health'),
   meta: () => request<MetaStats>('/meta'),
   publicConfig: () => request<PublicConfig>('/config'),
-  books: () => request<{ items: BookSummary[] }>('/books'),
-  questionTypes: () => request<{ items: string[] }>('/question-types'),
+  subjects: () => request<{ items: Subject[] }>('/subjects'),
+  books: (subject = '', maxLevel = 0) =>
+    request<{ items: BookSummary[] }>(`/books${query({ subject, maxLevel })}`),
+  questionTypes: (subject = '') =>
+    request<{ items: string[] }>(`/question-types${query({ subject })}`),
   works: (params: {
     page?: number
     pageSize?: number
     search?: string
+    subject?: string
+    maxLevel?: number
     book?: string
     unit?: string
   }) => request<Page<Work>>(`/works${query(params)}`),
@@ -128,6 +135,7 @@ export const api = {
     ),
   leaderboard: (limit = 20) =>
     request<{ items: LeaderboardEntry[] }>(`/leaderboard${query({ limit })}`),
+  publicUser: (id: number) => request<PublicProfile>(`/users/${id}`),
   announcements: () => request<{ items: Announcement[] }>('/announcements'),
   uploadAvatar: async (file: File) => {
     const form = new FormData()
@@ -188,12 +196,14 @@ export const api = {
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   wsTicket: () => request<WSTicket>('/auth/ws-ticket', { method: 'POST' }),
   voiceICE: () => request<ICEConfig>('/auth/voice-ice'),
-  updateProfile: (payload: { nickname: string; avatar: string }) =>
+  updateProfile: (payload: { nickname: string }) =>
     request<{ user: User }>('/auth/profile', { method: 'PATCH', body: payload }),
   history: () => request<{ items: MatchHistory[] }>('/auth/history'),
 
   startPractice: (payload: {
     rounds: number
+    subject?: string
+    maxLevel?: number
     workIds?: number[]
     qtypes?: string[]
     difficulty?: number[]
@@ -210,6 +220,8 @@ export const api = {
   startFaceLocal: (payload: {
     opponentNickname: string
     rounds: number
+    subject?: string
+    maxLevel?: number
     workIds?: number[]
     qtypes?: string[]
     difficulty?: number[]
@@ -218,6 +230,8 @@ export const api = {
     opponentUsername: string
     opponentPassword: string
     rounds: number
+    subject?: string
+    maxLevel?: number
     workIds?: number[]
     qtypes?: string[]
     difficulty?: number[]

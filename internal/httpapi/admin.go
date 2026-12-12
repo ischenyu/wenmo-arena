@@ -167,6 +167,11 @@ func (a *API) adminListUsers(c *gin.Context) {
 		writeStoreError(c, err)
 		return
 	}
+	for i := range items.Items {
+		if a.geo != nil {
+			items.Items[i].IPLocation = a.geo.Lookup(items.Items[i].LastIP)
+		}
+	}
 	c.JSON(http.StatusOK, items)
 }
 

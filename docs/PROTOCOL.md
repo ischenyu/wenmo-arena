@@ -65,6 +65,8 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
   "maxPlayers": 4,
   "rounds": 8,
   "secondsPerQuestion": 20,
+  "subject": "english",
+  "maxLevel": 2,
   "workIds": [1, 2, 5],
   "qtypes": ["实词", "情境默写"],
   "difficulty": [2, 3]
@@ -76,6 +78,7 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
 - `maxPlayers`：2–6
 - `rounds`：3–20
 - `secondsPerQuestion`：8–60
+- `subject`：科目代码，默认 `chinese`；`maxLevel` 为科目内最高等级，0 表示不限；两者按 `level_rank <= maxLevel` 筛选
 - `workIds` / `qtypes` / `difficulty` 为空表示不限制
 - `difficulty` 取值为 1/2/3
 
@@ -124,7 +127,7 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
 | `answer_status` | `{answeredIds, answered, total}` |
 | `question_result` | `{index, reveal, scores}` |
 | `game_over` | 最终排名与统计 |
-| `chat_message` | 聊天或系统消息 |
+| `chat_message` | 聊天或系统消息；非系统消息带 `ipLocation`（数据库不可用时省略） |
 | `voice_roster` | 当前语音参与者、线路 |
 | `voice_signal` | `{from, data}`，定向信令 |
 | `toast` | `{level, message}` |
@@ -159,6 +162,8 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
         "maxPlayers": 4,
         "rounds": 8,
         "secondsPerQuestion": 20,
+        "subject": "chinese",
+        "maxLevel": 0,
         "workIds": [],
         "qtypes": [],
         "difficulty": []
@@ -169,6 +174,7 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
           "username": "alice",
           "nickname": "小橘子",
           "avatar": "",
+          "ipLocation": "江苏",
           "ready": true,
           "online": true,
           "host": true,

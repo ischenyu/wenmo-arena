@@ -9,14 +9,14 @@ import (
 	"wenmo-arena/internal/models"
 )
 
-const userColumns = `id, username, nickname, role, status, avatar, total_score, games_played, wins, created_at, last_login_at, is_guest, COALESCE(email,''), email_verified_at, ban_reason, banned_at`
+const userColumns = `id, username, nickname, role, status, avatar, last_ip, total_score, games_played, wins, created_at, last_login_at, is_guest, COALESCE(email,''), email_verified_at, ban_reason, banned_at`
 
 func scanUser(row interface {
 	Scan(dest ...any) error
 }) (models.User, error) {
 	var u models.User
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
+		&u.LastIP, &u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
 		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt)
 	return u, err
 }
@@ -26,7 +26,7 @@ func scanUserWithSecret(row interface {
 }) (models.UserWithSecret, error) {
 	var u models.UserWithSecret
 	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
-		&u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
+		&u.LastIP, &u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
 		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt, &u.PasswordHash)
 	return u, err
 }
@@ -66,14 +66,19 @@ func (s *Store) GetUserByID(ctx context.Context, id int64) (models.User, error) 
 	return u, mapErr(err)
 }
 
-func (s *Store) TouchLogin(ctx context.Context, id int64) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, id)
+func (s *Store) TouchLogin(ctx context.Context, id int64, ip string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE users SET last_login_at=now(), last_ip=$2 WHERE id=$1`, id, ip)
 	return err
 }
 
-func (s *Store) UpdateProfile(ctx context.Context, id int64, nickname, avatar string) (models.User, error) {
-	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET nickname=$2, avatar=$3 WHERE id=$1
-		RETURNING `+userColumns, id, nickname, avatar))
+func (s *Store) SetUserIP(ctx context.Context, id int64, ip string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE users SET last_ip=$2 WHERE id=$1`, id, ip)
+	return err
+}
+
+func (s *Store) UpdateProfile(ctx context.Context, id int64, nickname string) (models.User, error) {
+	u, err := scanUser(s.Pool.QueryRow(ctx, `UPDATE users SET nickname=$2 WHERE id=$1
+		RETURNING `+userColumns, id, nickname))
 	return u, mapErr(err)
 }
 
@@ -212,7 +217,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.Leaderboar
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT id, username, nickname, avatar, total_score,
+	rows, err := s.Pool.Query(ctx, `SELECT id, username, nickname, avatar, last_ip, total_score,
 		games_played, wins FROM users
 		WHERE status='active' AND is_guest=false AND (games_played > 0 OR total_score > 0)
 		ORDER BY total_score DESC, wins DESC, id ASC LIMIT $1`, limit)
@@ -225,7 +230,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.Leaderboar
 	for rows.Next() {
 		i++
 		var e models.LeaderboardEntry
-		if err := rows.Scan(&e.UserID, &e.Username, &e.Nickname, &e.Avatar, &e.TotalScore,
+		if err := rows.Scan(&e.UserID, &e.Username, &e.Nickname, &e.Avatar, &e.LastIP, &e.TotalScore,
 			&e.GamesPlayed, &e.Wins); err != nil {
 			return nil, err
 		}

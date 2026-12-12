@@ -10,12 +10,14 @@ import (
 	"wenmo-arena/internal/models"
 )
 
-const workColumns = `w.id, w.title, COALESCE(w.book,''), COALESCE(w.unit,''),
+const workColumns = `w.id, w.title, COALESCE(w.subject,'chinese'), COALESCE(w.book,''), COALESCE(w.unit,''),
+	COALESCE(w.level_rank,0), COALESCE(w.level_name,''),
 	COALESCE(w.description,''), COALESCE(w.source,'imported'), COALESCE(w.status,'published'),
 	COALESCE(w.difficulty,2), COALESCE(w.question_count,0), w.created_by,
 	COALESCE(w.imported_at, now()), COALESCE(w.updated_at, now())`
 
-const workReturnColumns = `id, title, COALESCE(book,''), COALESCE(unit,''),
+const workReturnColumns = `id, title, COALESCE(subject,'chinese'), COALESCE(book,''), COALESCE(unit,''),
+	COALESCE(level_rank,0), COALESCE(level_name,''),
 	COALESCE(description,''), COALESCE(source,'imported'), COALESCE(status,'published'),
 	COALESCE(difficulty,2), COALESCE(question_count,0), created_by,
 	COALESCE(imported_at, now()), COALESCE(updated_at, now())`
@@ -24,8 +26,9 @@ func scanWork(row interface {
 	Scan(dest ...any) error
 }) (models.Work, error) {
 	var w models.Work
-	err := row.Scan(&w.ID, &w.Title, &w.Book, &w.Unit, &w.Description, &w.Source,
-		&w.Status, &w.Difficulty, &w.QuestionCount, &w.CreatedBy, &w.ImportedAt, &w.UpdatedAt)
+	err := row.Scan(&w.ID, &w.Title, &w.Subject, &w.Book, &w.Unit, &w.LevelRank, &w.LevelName,
+		&w.Description, &w.Source, &w.Status, &w.Difficulty, &w.QuestionCount, &w.CreatedBy,
+		&w.ImportedAt, &w.UpdatedAt)
 	return w, err
 }
 
@@ -54,6 +57,14 @@ func (s *Store) ListWorks(ctx context.Context, f models.WorkFilter) (models.Page
 		args = append(args, "%"+search+"%")
 		conds = append(conds, fmt.Sprintf("(w.title ILIKE $%d OR COALESCE(w.description,'') ILIKE $%d OR COALESCE(w.book,'') ILIKE $%d)", len(args), len(args), len(args)))
 	}
+	if subject := strings.TrimSpace(f.Subject); subject != "" {
+		args = append(args, subject)
+		conds = append(conds, fmt.Sprintf("COALESCE(w.subject,'chinese')=$%d", len(args)))
+	}
+	if f.MaxLevel > 0 {
+		args = append(args, f.MaxLevel)
+		conds = append(conds, fmt.Sprintf("COALESCE(w.level_rank,0) <= $%d", len(args)))
+	}
 	if f.Book != "" {
 		if f.Book == "未分册" {
 			conds = append(conds, "COALESCE(NULLIF(w.book,''),'未分册')='未分册'")
@@ -73,7 +84,7 @@ func (s *Store) ListWorks(ctx context.Context, f models.WorkFilter) (models.Page
 	}
 	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
 	rows, err := s.Pool.Query(ctx, "SELECT "+workColumns+" FROM works w"+where+
-		fmt.Sprintf(" ORDER BY COALESCE(w.book,''), COALESCE(w.unit,''), w.title LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
+		fmt.Sprintf(" ORDER BY COALESCE(w.subject,'chinese'), COALESCE(w.level_rank,0), COALESCE(w.book,''), COALESCE(w.unit,''), w.title LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
 	if err != nil {
 		return models.Page[models.Work]{}, err
 	}
@@ -101,15 +112,21 @@ func (s *Store) CreateWork(ctx context.Context, w models.Work, createdBy int64) 
 	if w.Source == "" {
 		w.Source = "custom"
 	}
+	if w.Subject == "" {
+		w.Subject = "chinese"
+	}
+	if w.LevelRank < 0 {
+		w.LevelRank = 0
+	}
 	if w.Difficulty < 1 || w.Difficulty > 3 {
 		w.Difficulty = 2
 	}
 	out, err := scanWork(s.Pool.QueryRow(ctx, `INSERT INTO works
-		(title, book, unit, description, fingerprint, difficulty, status, source, created_by, updated_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+		(title, subject, book, unit, level_rank, level_name, description, fingerprint, difficulty, status, source, created_by, updated_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
 		RETURNING `+workReturnColumns,
-		w.Title, nullIfEmpty(w.Book), nullIfEmpty(w.Unit), w.Description,
-		workFingerprint(w.Title, w.Book), w.Difficulty, w.Status, w.Source, createdBy))
+		w.Title, w.Subject, nullIfEmpty(w.Book), nullIfEmpty(w.Unit), w.LevelRank, w.LevelName,
+		w.Description, workFingerprint(w.Title, w.Book), w.Difficulty, w.Status, w.Source, createdBy))
 	if IsUniqueViolation(err) {
 		return models.Work{}, ErrConflict
 	}
@@ -123,12 +140,17 @@ func (s *Store) UpdateWork(ctx context.Context, id int64, w models.Work) (models
 	if w.Difficulty < 1 || w.Difficulty > 3 {
 		w.Difficulty = 2
 	}
+	// 管理端旧表单没有科目字段时，保留作品原有科目/等级，避免把英语作品改成语文。
 	out, err := scanWork(s.Pool.QueryRow(ctx, `UPDATE works SET
-		title=$2, book=$3, unit=$4, description=$5, fingerprint=$6, difficulty=$7,
-		status=$8, updated_at=now()
+		title=$2,
+		subject=COALESCE(NULLIF($3,''), subject),
+		book=$4, unit=$5,
+		level_rank=CASE WHEN NULLIF($3,'') IS NULL THEN level_rank ELSE $6 END,
+		level_name=CASE WHEN NULLIF($3,'') IS NULL THEN level_name ELSE $7 END,
+		description=$8, fingerprint=$9, difficulty=$10, status=$11, updated_at=now()
 		WHERE id=$1 RETURNING `+workReturnColumns,
-		id, w.Title, nullIfEmpty(w.Book), nullIfEmpty(w.Unit), w.Description,
-		workFingerprint(w.Title, w.Book), w.Difficulty, w.Status))
+		id, w.Title, w.Subject, nullIfEmpty(w.Book), nullIfEmpty(w.Unit), w.LevelRank, w.LevelName,
+		w.Description, workFingerprint(w.Title, w.Book), w.Difficulty, w.Status))
 	if IsUniqueViolation(err) {
 		return models.Work{}, ErrConflict
 	}
@@ -151,11 +173,21 @@ func (s *Store) RefreshWorkCount(ctx context.Context, workID int64) error {
 	return err
 }
 
-func (s *Store) Books(ctx context.Context) ([]models.BookSummary, error) {
+func (s *Store) Books(ctx context.Context, subject string, maxLevel int) ([]models.BookSummary, error) {
+	where := "WHERE COALESCE(status,'published')='published'"
+	args := []any{}
+	if subject = strings.TrimSpace(subject); subject != "" {
+		args = append(args, subject)
+		where += fmt.Sprintf(" AND COALESCE(subject,'chinese')=$%d", len(args))
+	}
+	if maxLevel > 0 {
+		args = append(args, maxLevel)
+		where += fmt.Sprintf(" AND COALESCE(level_rank,0) <= $%d", len(args))
+	}
 	rows, err := s.Pool.Query(ctx, `SELECT COALESCE(NULLIF(book,''),'未分册') AS book,
 		count(*)::int, COALESCE(sum(question_count),0)::int
-		FROM works WHERE COALESCE(status,'published')='published'
-		GROUP BY 1 ORDER BY 1`)
+		FROM works `+where+`
+		GROUP BY 1 ORDER BY 1`, args...)
 	if err != nil {
 		return nil, err
 	}

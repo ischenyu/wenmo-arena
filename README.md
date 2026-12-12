@@ -4,7 +4,7 @@
 
 **和朋友一起，把语文玩明白。**
 
-一个可私有化部署的语文知识在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
+一个可私有化部署的语文 / 英语分级知识在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持多学科题库、房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
 
 </div>
 
@@ -37,12 +37,17 @@
 
 - **完整可运行**：登录注册、房间创建/加入/快速匹配、联机答题、实时计分、对局结算、排行榜、历史战绩、管理后台全链路打通。
 - **两种作答方式**：选择题由服务端随机打乱选项；输入题忽略空格与中英文标点，并支持配置多个可接受答案。
+- **多学科题库**：语文之外新增英语分级词汇，练习、面对面 PK、房间联机、题库都支持先选科目；英语按初中/高中/四级/六级/考研/托福/SAT 分级，高级别自动包含低级别。
 - **免登录访客模式**：默认直接进入，可创建/加入房间、练习、面对面 PK；访客战绩不落排行榜，登录后自动保存。
 - **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。
+- **英语词义选择题**：英语词汇没有原始选项，系统用同级别词义、词性和相似汉字自动生成三个干扰项，服务端判分。
 - **服务端权威**：题目 DTO 不向对局客户端暴露答案；判分、计时、连击、速度加成、名次与成绩持久化均在服务端完成。
 - **统一的得分体系**：房间联机、面对面 PK 采用同一套速度/连击计分公式；练习与对局得分都计入账号总得分。
-- **头像上传**：支持 JPG/PNG/GIF/WebP，保存到本地上传目录，所有位置优先显示用户上传头像。
+- **头像上传**：仅支持 JPG/PNG/GIF/WebP 本地上传，不再接受头像外链；所有位置只显示本地上传头像。
+- **IP 属地**：启动后自动下载 ip2region 离线库，个人中心、排行榜、房间玩家与聊天展示属地；下载或校验失败时自动隐藏，不影响任何其他功能。
 - **重复窗口提示**：同一账号打开多个窗口时，旧窗口会收到明确的关闭提示，不会反复重连。
+- **静态资源缓存 + 版本自更新**：带哈希的 JS/CSS/音频与头像长期缓存；`index.html` 不缓存，前端通过 `buildId` 发现新版本后提示并自动刷新。
+- **全站延迟显示**：所有页面顶部实时显示 WebSocket 往返延迟（`xx ms`），面对面/登录等无头部页面使用悬浮胶囊。
 - **语音优先 P2P**：WebRTC Mesh 直连；9 秒内无法建立或链路失败时自动降级为 WebSocket PCM 服务器中转，也可手动切换。
 - **题库无缝接入**：兼容现有 `works` / `questions` 导入结构与 SHA-1 指纹，不破坏 `extract_pg.py` 的幂等导入。
 - **公告与邮箱找回**：后台发布大厅公告；账号可绑定邮箱，通过 30 分钟一次性链接重置密码。
@@ -137,7 +142,8 @@ Browser A ─────── WebRTC P2P Audio ───────► Browse
 - 默认自动创建访客身份，不强制登录
 - 访客可创建房间、练习、面对面 PK；访客数据不计入排行榜
 - 注册 / 登录 / JWT 续用 / 退出
-- 修改昵称与头像 URL
+- 修改昵称、上传本地头像（不支持外链）
+- IP 属地展示（省级 / 国家，数据库不可用时隐藏）
 - 玩家 / 管理员角色，账号启用 / 停用
 - 登录、注册限流；管理员接口二次鉴权
 - 一次性 90 秒 WebSocket 票据，避免长期 JWT 出现在连接 URL
@@ -154,10 +160,13 @@ Browser A ─────── WebRTC P2P Audio ───────► Browse
 - 服务器计时、自动下一题、掉线不暂停
 - 成绩写入 `matches` / `match_players` / `match_answers`
 - 排行榜、个人对战记录与胜率
+- 公开玩家主页：从排行榜、房间玩家/聊天、面对面结果查看任意已注册玩家的资料与最近对局
 - 单人练习：HTTP + PostgreSQL 会话，答对得分计入账号总得分，不写入排行榜对局
 - 面对面 PK：左右双栏、同时答题、适配班级大屏与 1920×1080 投影
 - 面对面默认访客对战不保存；任一方为正式账号时计入该账号对局轮次与总得分
 - 面对面每题使用与房间相同的速度/连击计分
+- 面对面双方完赛后都显示完成态；先答完的一侧可收起解析等待对手，重复点击“下一题”不会触发 404
+- 大屏模式关闭动态模糊背景、全屏噪点与高成本阴影/过渡，降低高分屏核显占用
 - 访客房间对局不写入 `matches`，访客练习完成后即清理
 
 ### 题目
@@ -358,7 +367,7 @@ V  M  v  slot  seq(LE)     flags reserved PCM16LE mono
 
 ## 题库与数据库
 
-现有题库（69 部作品、2714 道题）直接复用：
+现有语文题库（69 部作品、2714 道题）直接复用：
 
 - `works`：作品/课
 - `questions`：题目、选项、答案、解析、指纹
@@ -423,18 +432,23 @@ cd web && npm run lint
 
 本次交付已实际验证：
 
-- PostgreSQL 18.7 迁移成功，69 部作品 / 2714 道题可读；
+- PostgreSQL 18.7 迁移成功，语文 69 部作品 / 2714 道题、英语 7 级 / 14624 道词义题可读；
 - 两个真实 WebSocket 客户端创建房间、准备、开始、3 题对局、揭晓、结算；
 - 选择题正确选项洗牌与输入题多答案判分（330 分用例）；
 - 语音信令转发与 Binary 中转帧广播；
 - 访客自动进入、访客创建房间、访客练习与访客面对面；
 - 单人练习与左右双栏面对面 PK 的 HTTP 会话、判分、同时答题与结算；
+- 语文 / 英语科目选择、英语 7 级筛选（高级包含低级）、英语练习 / 面对面 / 房间出题；
+- 英语词义题 14,624 道，四选一选项由同级别词义、词性、相似汉字生成；
 - 两个 Chromium 实例 **WebRTC P2P 连接成功**；
 - 手动切换服务器中转后，PCM 音频帧端到端播放无控制台错误；
 - 将 `web/dist` 移走后，单文件二进制仍能正常返回首页与静态资源；
 - 移动端 390px 布局无横向溢出；
 - Vercel 环境返回 `realtimeEnabled=true`，在线房间与语音入口保持开放；
 - 公告发布/大厅展示、邮箱绑定与一次性密码重置；
+- IP 属地离线库自动下载、校验、缓存与失败降级；
+- 静态资源长期缓存、`buildId` 版本检测与自动刷新；
+- 全站 WebSocket 延迟显示、公开玩家主页、面对面计入总对局次数；
 - 请求频率熔断触发自动封禁，安全事件写入后台；
 - Neon 数据库迁移、完整 SQL 导出与 1panel 导入文件。
 
@@ -539,14 +553,38 @@ MAIL_FROM=noreply@example.com
 
 账号绑定邮箱需要当前密码。访客不能绑定邮箱。
 
+## IP 属地配置
+
+默认启用，服务启动后自动从 jsDelivr / GitHub 下载 `ip2region_v4.xdb`（约 11 MB）到 `IP_DB_PATH`，校验通过后才替换旧库。库文件按 `IP_DB_MAX_AGE` 定期更新；下载失败会按退避策略重试，期间页面不显示 IP 属地，登录、答题、房间、语音等功能均不受影响。
+
+```env
+IP_LOCATION_ENABLED=true
+IP_DB_PATH=data/ip2region_v4.xdb
+# IP_DB_URLS=https://fastly.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb
+IP_DB_MAX_AGE=168h
+```
+
+服务端只保存最近一次请求 IP（`users.last_ip`），不会把原始 IP 下发给客户端；页面只展示省份或国家。IPv6 地址暂不展示属地。IP 数据来自 [ip2region](https://github.com/lionsoul2014/ip2region)（Apache-2.0）。
+
+## 英语词汇数据
+
+英语词库来自 [english-vocabulary](https://github.com/KyleBing/english-vocabulary)（BSD-3-Clause，完整许可见 [ENGLISH_VOCAB_LICENSE.txt](docs/ENGLISH_VOCAB_LICENSE.txt)），导入时只取单词、词性和释义，使用同级别词汇的释义生成干扰项。数据按 `初中 → 高中 → 四级 → 六级 → 考研 → 托福 → SAT` 分为 7 级，等级筛选使用 `level_rank <= maxLevel`，因此高级别会自动包含低级别。
+
+- 数据表：`subjects`（科目）、`subject_levels`（级别）、`works.subject/level_rank/level_name`
+- 题目：`questions` 中 `qtype='英语词汇'`，题型为选择题，单词为题干，四个释义为选项
+- 详细 API 见 [HTTP API](docs/API.md)
+
 ## 数据库导出（1panel 迁移）
 
-已导出当前 Neon 数据库的完整 SQL：
+已导出当前生产数据库的完整 SQL：
 
 - [backup/latest.sql](backup/latest.sql)
-- [backup/wenmo-arena-20261209.sql](backup/wenmo-arena-20261209.sql)
+- [backup/wenmo-arena-20261212.sql](backup/wenmo-arena-20261212.sql)
+- [backup/wenmo-arena-20261211.sql](backup/wenmo-arena-20261211.sql)（历史版本）
+- [backup/wenmo-arena-20261210.sql](backup/wenmo-arena-20261210.sql)（历史版本）
+- [backup/wenmo-arena-20261209.sql](backup/wenmo-arena-20261209.sql)（历史版本）
 
-包含表结构、迁移记录、账号、题库、对局与公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可。详细步骤见 [backup/README.md](backup/README.md)。
+包含表结构、迁移记录（0001–0008）、正式账号与临时访客、语文 + 英语分级题库、对局和公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可；头像文件需另外复制 `UPLOAD_DIR/avatars/`。详细步骤见 [backup/README.md](backup/README.md)。
 
 ## 文档索引
 

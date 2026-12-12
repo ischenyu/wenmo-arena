@@ -13,8 +13,9 @@ func (a *API) listWorks(c *gin.Context) {
 	page := parseQueryInt(c.Query("page"), 1, 1, 100000)
 	size := parseQueryInt(c.Query("pageSize"), 12, 1, 100)
 	items, err := a.store.ListWorks(c.Request.Context(), models.WorkFilter{
-		Search: c.Query("search"), Book: c.Query("book"), Unit: c.Query("unit"),
-		Status: "published", Page: page, PageSize: size,
+		Search: c.Query("search"), Subject: c.Query("subject"), Book: c.Query("book"), Unit: c.Query("unit"),
+		MaxLevel: parseQueryInt(c.Query("maxLevel"), 0, 0, 100),
+		Status:   "published", Page: page, PageSize: size,
 	})
 	if err != nil {
 		writeStoreError(c, err)

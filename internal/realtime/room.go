@@ -268,6 +268,7 @@ func (r *Room) start(userID int64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	questions, err := r.hub.store.PickQuestions(ctx, models.QuestionFilter{
+		Subject: cfg.Subject, MaxLevel: cfg.MaxLevel,
 		WorkIDs: cfg.WorkIDs, QTypes: cfg.QTypes, Difficult: cfg.Difficulty,
 		Status: "published", Limit: cfg.Rounds,
 	})
@@ -645,9 +646,14 @@ func (r *Room) viewForLocked(userID int64) RoomView {
 func (r *Room) playerViewsLocked() []PlayerView {
 	out := make([]PlayerView, 0, len(r.players))
 	for i, p := range r.players {
+		location := p.User.IPLocation
+		if r.hub.geo != nil {
+			location = r.hub.geo.Lookup(p.User.LastIP)
+		}
 		out = append(out, PlayerView{
 			UserID: p.User.ID, Username: p.User.Username, Nickname: p.User.Nickname,
-			Avatar: p.User.Avatar, Ready: p.Ready, Online: p.Online,
+			Avatar: p.User.Avatar, IPLocation: location, IsGuest: p.User.IsGuest,
+			Ready: p.Ready, Online: p.Online,
 			Host: p.User.ID == r.hostID, Score: p.Score, CorrectCount: p.CorrectCount,
 			Rank: p.FinalRank, Streak: p.Streak, VoiceEnabled: p.VoiceEnabled,
 			VoiceMode: p.VoiceMode, VoiceSlot: i,

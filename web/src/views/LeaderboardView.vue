@@ -65,7 +65,12 @@ onMounted(async () => {
                 :avatar="podium.second.avatar"
                 :size="66"
               />
-              <strong>{{ podium.second.nickname }}</strong>
+              <RouterLink :to="`/users/${podium.second.userId}`" class="podium-name">{{
+                podium.second.nickname
+              }}</RouterLink>
+              <span v-if="podium.second.ipLocation" class="podium-ip"
+                >IP属地：{{ podium.second.ipLocation }}</span
+              >
               <span class="podium-score">{{ podium.second.totalScore }}</span>
               <small>{{ podium.second.winRate }}% 胜率 · {{ podium.second.gamesPlayed }} 局</small>
               <div class="podium-base">亚</div>
@@ -79,7 +84,12 @@ onMounted(async () => {
                 :size="88"
                 :ring="false"
               />
-              <strong>{{ podium.first.nickname }}</strong>
+              <RouterLink :to="`/users/${podium.first.userId}`" class="podium-name">{{
+                podium.first.nickname
+              }}</RouterLink>
+              <span v-if="podium.first.ipLocation" class="podium-ip"
+                >IP属地：{{ podium.first.ipLocation }}</span
+              >
               <span class="podium-score">{{ podium.first.totalScore }}</span>
               <small>{{ podium.first.winRate }}% 胜率 · {{ podium.first.gamesPlayed }} 局</small>
               <div class="podium-base">元</div>
@@ -92,7 +102,12 @@ onMounted(async () => {
                 :avatar="podium.third.avatar"
                 :size="66"
               />
-              <strong>{{ podium.third.nickname }}</strong>
+              <RouterLink :to="`/users/${podium.third.userId}`" class="podium-name">{{
+                podium.third.nickname
+              }}</RouterLink>
+              <span v-if="podium.third.ipLocation" class="podium-ip"
+                >IP属地：{{ podium.third.ipLocation }}</span
+              >
               <span class="podium-score">{{ podium.third.totalScore }}</span>
               <small>{{ podium.third.winRate }}% 胜率 · {{ podium.third.gamesPlayed }} 局</small>
               <div class="podium-base">探</div>
@@ -116,7 +131,7 @@ onMounted(async () => {
               :class="{ self: entry.userId === auth.user?.id }"
             >
               <span class="cell-rank">{{ String(entry.rank).padStart(2, '0') }}</span>
-              <span class="cell-user">
+              <RouterLink :to="`/users/${entry.userId}`" class="cell-user">
                 <PlayerAvatar
                   :id="entry.userId"
                   :nickname="entry.nickname"
@@ -126,9 +141,12 @@ onMounted(async () => {
                 />
                 <span>
                   <b>{{ entry.nickname }}</b>
-                  <small>@{{ entry.username }}</small>
+                  <small
+                    >@{{ entry.username
+                    }}<template v-if="entry.ipLocation"> · {{ entry.ipLocation }}</template></small
+                  >
                 </span>
-              </span>
+              </RouterLink>
               <span class="cell-games">{{ entry.gamesPlayed }}</span>
               <span class="cell-rate">{{ entry.winRate }}%</span>
               <span class="cell-score">{{ entry.totalScore }}</span>
@@ -357,11 +375,17 @@ onMounted(async () => {
   letter-spacing: 0.2em;
 }
 
-.podium-card strong {
+.podium-card strong,
+.podium-name {
   margin-top: 0.25rem;
+  color: var(--text);
   font-family: var(--font-display);
   font-size: 0.9rem;
   font-weight: 500;
+}
+
+.podium-name:hover {
+  color: var(--gold-bright);
 }
 
 .podium-score {
@@ -377,6 +401,12 @@ onMounted(async () => {
 .podium-card small {
   color: var(--muted);
   font-size: 0.55rem;
+}
+
+.podium-ip {
+  color: var(--muted);
+  font-size: 0.53rem;
+  letter-spacing: 0.02em;
 }
 
 .podium-base {
@@ -443,6 +473,7 @@ onMounted(async () => {
 
 .cell-user {
   display: flex;
+  color: inherit;
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
