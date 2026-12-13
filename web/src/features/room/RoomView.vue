@@ -4,6 +4,7 @@ import RoomSettingsForm from '@/components/game/RoomSettingsForm.vue'
 import VoicePanel from '@/components/voice/VoicePanel.vue'
 import PlayerAvatar from '@/components/user/PlayerAvatar.vue'
 import GameResult from '@/components/game/GameResult.vue'
+import QuestionFigure from '@/components/game/QuestionFigure.vue'
 import { useRoom } from './composables/useRoom'
 
 const {
@@ -416,6 +417,7 @@ const {
                 </div>
 
                 <h2 class="q-text">{{ question?.question }}</h2>
+                <QuestionFigure v-if="question?.figure" :svg="question.figure" />
 
                 <div v-if="phase === 'question'">
                   <div v-if="question?.mode === 'choice'" class="options">
@@ -432,7 +434,17 @@ const {
                       @click="submitChoice(index)"
                     >
                       <span class="option-key">{{ String.fromCharCode(65 + index) }}</span>
-                      <span class="option-text">{{ option }}</span>
+                      <QuestionFigure
+                        v-if="question.optionFigures?.[index]"
+                        :svg="question.optionFigures[index]"
+                        :alt="`选项 ${String.fromCharCode(65 + index)}`"
+                        compact
+                      />
+                      <span
+                        v-if="!question.hideChoiceText || !question.optionFigures?.[index]"
+                        class="option-text"
+                        >{{ option }}</span
+                      >
                       <span v-if="selectedIndex === index && submitted" class="option-state"
                         >已提交</span
                       >
@@ -483,7 +495,17 @@ const {
                       }"
                     >
                       <span class="option-key">{{ String.fromCharCode(65 + index) }}</span>
-                      <span class="option-text">{{ option }}</span>
+                      <QuestionFigure
+                        v-if="question.optionFigures?.[index]"
+                        :svg="question.optionFigures[index]"
+                        :alt="`选项 ${String.fromCharCode(65 + index)}`"
+                        compact
+                      />
+                      <span
+                        v-if="!question.hideChoiceText || !question.optionFigures?.[index]"
+                        class="option-text"
+                        >{{ option }}</span
+                      >
                       <span v-if="index === correctIndex" class="option-state">正确答案</span>
                       <span v-else-if="index === selectedIndex" class="option-state wrong-mark"
                         >你的选择</span

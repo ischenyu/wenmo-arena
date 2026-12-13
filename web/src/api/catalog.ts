@@ -26,6 +26,28 @@ export const catalogApi = {
     book?: string
     unit?: string
   }) => request<Page<Work>>(`/works${query(params)}`),
+  // 房间设置需要按科目在前端过滤，因此一次取完分页数据。
+  allWorks: async (params: {
+    search?: string
+    subject?: string
+    maxLevel?: number
+    book?: string
+    unit?: string
+  } = {}) => {
+    const items: Work[] = []
+    let page = 1
+    let total = 0
+    do {
+      const data = await request<Page<Work>>(
+        `/works${query({ ...params, page, pageSize: 100 })}`,
+      )
+      items.push(...data.items)
+      total = data.total
+      if (!data.items.length) break
+      page += 1
+    } while (items.length < total)
+    return { items, total, page: 1, pageSize: items.length }
+  },
   work: (id: number) => request<Work>(`/works/${id}`),
   publicQuestions: (id: number, page = 1, pageSize = 20) =>
     request<{ work: Work; items: Question[]; total: number; page: number; pageSize: number }>(

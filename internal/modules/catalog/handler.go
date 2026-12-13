@@ -122,5 +122,6 @@ func publicQuestionMap(q models.Question) gin.H {
 		"id": q.ID, "workId": q.WorkID, "workTitle": q.WorkTitle, "qtype": q.QType,
 		"question": q.Question, "options": q.Options, "mode": q.Mode,
 		"difficulty": q.Difficulty, "status": q.Status,
+		"figure": q.Figure, "optionFigures": q.OptionFigures, "hideChoiceText": q.HideChoiceText,
 	}
 }

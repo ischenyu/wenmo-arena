@@ -1,0 +1,23 @@
+cn-math-taxonomy data
+=====================
+
+Source: https://github.com/xiaoyang111222/cn-math-taxonomy
+Author: xiaoyang111222 (see the upstream repository)
+Version used: v2026.12.11 data snapshot (2026-12-11)
+License: Creative Commons Attribution-NonCommercial 4.0 International
+         (CC BY-NC 4.0)
+License text: https://creativecommons.org/licenses/by-nc/4.0/
+
+This project imports a modified subset of the upstream question bank:
+
+- only Chinese, Mathematics, English, Physics, Chemistry and Biology;
+- only grade 7 and above (junior high and senior high);
+- grouped into chapter-level works;
+- mapped to this project's works/questions schema;
+- three-option questions receive a fourth neutral distractor ("以上都不对")
+  so they fit the four-option answer UI;
+- SVG figures are stored inline and rendered as data-URL images.
+
+The upstream data is used for non-commercial, personal/educational purposes.
+If this service is used commercially, obtain a separate license from the
+upstream author before using this data.

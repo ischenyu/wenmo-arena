@@ -173,7 +173,7 @@ export function usePractice() {
   async function loadFilterData() {
     try {
       const [workData, typeData] = await Promise.all([
-        api.works({ pageSize: 100, subject: config.subject, maxLevel: config.maxLevel }),
+        api.allWorks({ subject: config.subject, maxLevel: config.maxLevel }),
         api.questionTypes(config.subject),
       ])
       works.value = workData.items

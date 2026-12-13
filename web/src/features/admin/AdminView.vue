@@ -8,6 +8,7 @@ const {
   tab,
   stats,
   qtypes,
+  subjects,
   allWorks,
   worksPage,
   worksLoading,
@@ -29,6 +30,9 @@ const {
   workEditing,
   workSaving,
   workForm,
+  workLevels,
+  onWorkSubjectChange,
+  onWorkLevelChange,
   questionModal,
   questionEditing,
   questionSaving,
@@ -369,6 +373,26 @@ const {
         <div class="field full">
           <label>作品标题</label>
           <input v-model="workForm.title" maxlength="120" placeholder="如：念奴娇·过洞庭" />
+        </div>
+        <div class="field">
+          <label>学科</label>
+          <select v-model="workForm.subject" @change="onWorkSubjectChange">
+            <option v-for="item in subjects" :key="item.code" :value="item.code">
+              {{ item.name }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label>级别</label>
+          <select
+            :value="workForm.levelRank"
+            @change="onWorkLevelChange(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option :value="0">全部级别</option>
+            <option v-for="level in workLevels" :key="level.rank" :value="level.rank">
+              {{ level.name }}
+            </option>
+          </select>
         </div>
         <div class="field">
           <label>所属册</label>

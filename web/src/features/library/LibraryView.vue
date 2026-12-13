@@ -3,6 +3,7 @@ import WorkCard from '@/components/game/WorkCard.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseSelect from '@/components/common/BaseSelect.vue'
+import QuestionFigure from '@/components/game/QuestionFigure.vue'
 import { useLibrary } from './composables/useLibrary'
 
 const {
@@ -185,10 +186,17 @@ const {
               <span class="qi-mode">{{ q.mode === 'input' ? '输入题' : '选择题' }}</span>
             </div>
             <p class="qi-text">{{ q.question }}</p>
+            <QuestionFigure v-if="q.figure" :svg="q.figure" />
             <div v-if="q.mode === 'choice'" class="qi-options">
               <span v-for="(opt, oi) in q.options" :key="oi">
-                <b>{{ String.fromCharCode(65 + oi) }}</b
-                >{{ opt }}
+                <b>{{ String.fromCharCode(65 + oi) }}</b>
+                <QuestionFigure
+                  v-if="q.optionFigures?.[oi]"
+                  :svg="q.optionFigures[oi]"
+                  :alt="`选项 ${String.fromCharCode(65 + oi)}`"
+                  compact
+                />
+                <template v-if="!q.hideChoiceText || !q.optionFigures?.[oi]">{{ opt }}</template>
               </span>
             </div>
             <span v-else class="qi-input-hint">本题为输入作答，答案将在对局中校验。</span>

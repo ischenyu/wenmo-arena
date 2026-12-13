@@ -18,7 +18,7 @@ Content-Type: application/json
 ```json
 {
   "items": [],
-  "total": 17331,
+  "total": 25714,
   "page": 1,
   "pageSize": 20
 }
@@ -38,8 +38,8 @@ Content-Type: application/json
 
 ```json
 {
-  "works": 76,
-  "questions": 17331,
+  "works": 539,
+  "questions": 25714,
   "players": 12,
   "matches": 345,
   "online": 3
@@ -143,6 +143,9 @@ Content-Type: application/json
       "qtype": "实词",
       "question": "……“世味”的意思是",
       "options": ["……", "……", "……", "……"],
+      "figure": "<svg ...>...</svg>",
+      "optionFigures": ["", "", "", ""],
+      "hideChoiceText": false,
       "mode": "choice",
       "difficulty": 2,
       "status": "published"
@@ -154,11 +157,14 @@ Content-Type: application/json
 }
 ```
 
-输入题的 `options` 为四个空串，`mode` 为 `input`。
+输入题的 `options` 为四个空串，`mode` 为 `input`。`figure` 为可选的题干内联 SVG；
+`optionFigures` 为可选的 A-D 选项 SVG；`hideChoiceText=true` 时前端只显示选项图形。
+图形以 `data:image/svg+xml` 图片方式渲染，不直接插入 HTML。
 
 ### GET `/api/question-types?subject=`
 
-按科目返回题型；英语为 `英语词汇`，语文为原有实词/默写等题型。
+按科目返回题型；英语包含 `英语词汇` 与通用题型，数学/物理/化学/生物返回
+`选择题`、`填空题`、`简答题`、`自评题` 中的实际组合。
 
 ```json
 { "items": ["实词", "名句默写", "特殊句式"] }
@@ -495,7 +501,7 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ### GET `/api/admin/stats`
 
 ```json
-{ "users": 15, "works": 76, "questions": 17331, "matches": 22, "activeToday": 4 }
+{ "users": 15, "works": 539, "questions": 25714, "matches": 22, "activeToday": 4 }
 ```
 
 ### 作品
@@ -512,6 +518,8 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ```json
 {
   "title": "念奴娇·过洞庭",
+  "subject": "chinese",
+  "levelRank": 2,
   "book": "必修下册",
   "unit": "古诗词诵读",
   "description": "实词 · 情境默写",

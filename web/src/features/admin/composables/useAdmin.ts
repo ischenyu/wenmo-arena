@@ -2,7 +2,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
-import type { AdminStats, Page, Question, User, Work } from '@/types'
+import type { AdminStats, Page, Question, Subject, User, Work } from '@/types'
 
 export function useAdmin() {
   const auth = useAuthStore()
@@ -12,6 +12,7 @@ export function useAdmin() {
   const tab = ref<Tab>('overview')
   const stats = ref<AdminStats>({ users: 0, works: 0, questions: 0, matches: 0, activeToday: 0 })
   const qtypes = ref<string[]>([])
+  const subjects = ref<Subject[]>([])
   const allWorks = ref<Work[]>([])
 
   const worksPage = ref<Page<Work>>({ items: [], total: 0, page: 1, pageSize: 10 })
@@ -38,6 +39,9 @@ export function useAdmin() {
   const workSaving = ref(false)
   const workForm = reactive<{
     title: string
+    subject: string
+    levelRank: number
+    levelName: string
     book: string
     unit: string
     description: string
@@ -45,12 +49,19 @@ export function useAdmin() {
     status: 'published' | 'draft'
   }>({
     title: '',
+    subject: 'chinese',
+    levelRank: 0,
+    levelName: '',
     book: '',
     unit: '',
     description: '',
     difficulty: 2,
     status: 'published',
   })
+
+  const workLevels = computed(
+    () => subjects.value.find((item) => item.code === workForm.subject)?.levels || [],
+  )
 
   const questionModal = ref(false)
   const questionEditing = ref<Question | null>(null)
@@ -110,8 +121,17 @@ export function useAdmin() {
 
   async function loadAllWorks() {
     try {
-      const all = await api.adminWorks({ page: 1, pageSize: 100, status: 'all' })
-      allWorks.value = all.items
+      const items: Work[] = []
+      let page = 1
+      let total = 0
+      do {
+        const data = await api.adminWorks({ page, pageSize: 100, status: 'all' })
+        items.push(...data.items)
+        total = data.total
+        if (!data.items.length) break
+        page += 1
+      } while (items.length < total)
+      allWorks.value = items
     } catch {
       /* 下拉列表可稍后重试 */
     }
@@ -198,9 +218,22 @@ export function useAdmin() {
     if (next === 'users' && !usersPage.value.items.length) void loadUsers()
   }
 
+  function onWorkSubjectChange() {
+    workForm.levelRank = 0
+    workForm.levelName = ''
+  }
+
+  function onWorkLevelChange(rank: number) {
+    workForm.levelRank = rank
+    workForm.levelName = workLevels.value.find((level) => level.rank === rank)?.name || ''
+  }
+
   function openWorkModal(work?: Work) {
     workEditing.value = work || null
     workForm.title = work?.title || ''
+    workForm.subject = work?.subject || 'chinese'
+    workForm.levelRank = work?.levelRank || 0
+    workForm.levelName = work?.levelName || ''
     workForm.book = work?.book || ''
     workForm.unit = work?.unit || ''
     workForm.description = work?.description || ''
@@ -357,11 +390,13 @@ export function useAdmin() {
   }
 
   onMounted(async () => {
-    const [, types] = await Promise.all([
+    const [, types, subjectData] = await Promise.all([
       loadStats(),
       api.questionTypes().catch(() => ({ items: [] as string[] })),
+      api.subjects().catch(() => ({ items: [] as Subject[] })),
     ])
     qtypes.value = types.items
+    subjects.value = subjectData.items
     await Promise.all([loadWorks(), loadAllWorks()])
     await Promise.all([loadQuestions(), loadUsers()])
   })
@@ -379,6 +414,7 @@ export function useAdmin() {
     tab,
     stats,
     qtypes,
+    subjects,
     allWorks,
     worksPage,
     worksLoading,
@@ -400,6 +436,7 @@ export function useAdmin() {
     workEditing,
     workSaving,
     workForm,
+    workLevels,
     questionModal,
     questionEditing,
     questionSaving,
@@ -422,6 +459,8 @@ export function useAdmin() {
     changeUserPage,
     switchTab,
     openWorkModal,
+    onWorkSubjectChange,
+    onWorkLevelChange,
     saveWork,
     openQuestionFromOverview,
     openQuestionModal,

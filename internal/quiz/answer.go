@@ -3,6 +3,7 @@
 package quiz
 
 import (
+	"math/big"
 	"strings"
 	"unicode"
 )
@@ -26,6 +27,7 @@ func MatchAnswer(given, answer, accept string) bool {
 	if g == "" {
 		return false
 	}
+	givenNum, givenIsNum := parseNumber(given)
 	candidates := []string{answer}
 	if accept != "" {
 		candidates = append(candidates, strings.FieldsFunc(accept, func(r rune) bool {
@@ -33,11 +35,42 @@ func MatchAnswer(given, answer, accept string) bool {
 		})...)
 	}
 	for _, c := range candidates {
+		// 数值题先按有理数比较，兼容 0.5 / 1/2、1.50 / 1.5。
+		// 只有双方都能解析成数值时才直接返回，避免把 15 和 1.5 误判为相等。
+		if value, ok := parseNumber(c); ok && givenIsNum {
+			if givenNum.Cmp(value) == 0 {
+				return true
+			}
+			continue
+		}
 		if Normalize(c) == g {
 			return true
 		}
 	}
 	return false
+}
+
+func parseNumber(raw string) (*big.Rat, bool) {
+	raw = strings.TrimSpace(raw)
+	var b strings.Builder
+	for _, r := range raw {
+		switch {
+		case r >= '０' && r <= '９':
+			b.WriteRune('0' + (r - '０'))
+		case r == '．':
+			b.WriteByte('.')
+		case r == '／':
+			b.WriteByte('/')
+		case r == '－':
+			b.WriteByte('-')
+		case unicode.IsSpace(r):
+			continue
+		default:
+			b.WriteRune(r)
+		}
+	}
+	value, ok := new(big.Rat).SetString(b.String())
+	return value, ok
 }
 
 // BasePoints is the score for one correct answer without speed/streak bonus.

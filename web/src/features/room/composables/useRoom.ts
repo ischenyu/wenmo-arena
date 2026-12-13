@@ -374,7 +374,7 @@ export function useRoom() {
     }, 9000)
     try {
       const [workData, typeData, subjectData] = await Promise.all([
-        api.works({ pageSize: 100 }),
+        api.allWorks(),
         api.questionTypes(),
         api.subjects(),
       ])

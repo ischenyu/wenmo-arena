@@ -327,7 +327,12 @@ const {
       <footer class="home-foot">
         <span>语文大比拼 · 一起答题</span>
         <p>今天，也要开心答题呀。</p>
-        <span>语音直连 / 服务器中继 已就绪</span>
+        <a
+          href="https://github.com/xiaoyang111222/cn-math-taxonomy"
+          target="_blank"
+          rel="noopener noreferrer"
+          >题库数据来源 · CC BY-NC 4.0</a
+        >
       </footer>
     </div>
 

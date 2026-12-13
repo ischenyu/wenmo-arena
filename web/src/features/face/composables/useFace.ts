@@ -287,7 +287,7 @@ export function useFace() {
   async function loadFilterData() {
     const [workData, typeData] = await Promise.all([
       api
-        .works({ pageSize: 100, subject: form.subject, maxLevel: form.maxLevel })
+        .allWorks({ subject: form.subject, maxLevel: form.maxLevel })
         .catch(() => ({ items: [] as Work[] })),
       api.questionTypes(form.subject).catch(() => ({ items: [] as string[] })),
     ])

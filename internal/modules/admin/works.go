@@ -33,6 +33,9 @@ func (h *Handler) listWorks(c *gin.Context) {
 
 type workRequest struct {
 	Title       string `json:"title"`
+	Subject     string `json:"subject"`
+	LevelRank   int    `json:"levelRank"`
+	LevelName   string `json:"levelName"`
 	Book        string `json:"book"`
 	Unit        string `json:"unit"`
 	Description string `json:"description"`
@@ -40,8 +43,27 @@ type workRequest struct {
 	Status      string `json:"status"`
 }
 
+var workSubjects = map[string]bool{
+	"chinese": true, "english": true, "math": true,
+	"physics": true, "chemistry": true, "biology": true,
+}
+
 func (r workRequest) validate(c *gin.Context) (workRequest, bool) {
 	r.Title = strings.TrimSpace(r.Title)
+	r.Subject = strings.TrimSpace(r.Subject)
+	if r.Subject != "" && !workSubjects[r.Subject] {
+		httpx.Abort(c, http.StatusBadRequest, "学科不在支持范围内")
+		return r, false
+	}
+	if r.LevelRank < 0 || r.LevelRank > 100 {
+		httpx.Abort(c, http.StatusBadRequest, "级别不正确")
+		return r, false
+	}
+	if r.LevelRank == 0 {
+		r.LevelName = ""
+	} else if r.LevelName == "" {
+		r.LevelName = map[int]string{1: "初中", 2: "高中"}[r.LevelRank]
+	}
 	if r.Title == "" || len([]rune(r.Title)) > 120 {
 		httpx.Abort(c, http.StatusBadRequest, "作品标题需为 1-120 个字符")
 		return r, false
@@ -68,7 +90,8 @@ func (h *Handler) createWork(c *gin.Context) {
 		return
 	}
 	w, err := h.deps.Store.CreateWork(c.Request.Context(), models.Work{
-		Title: req.Title, Book: strings.TrimSpace(req.Book), Unit: strings.TrimSpace(req.Unit),
+		Title: req.Title, Subject: req.Subject, LevelRank: req.LevelRank, LevelName: req.LevelName,
+		Book: strings.TrimSpace(req.Book), Unit: strings.TrimSpace(req.Unit),
 		Description: strings.TrimSpace(req.Description), Difficulty: req.Difficulty,
 		Status: req.Status, Source: "custom",
 	}, u.ID)
@@ -94,7 +117,8 @@ func (h *Handler) updateWork(c *gin.Context) {
 		return
 	}
 	w, err := h.deps.Store.UpdateWork(c.Request.Context(), id, models.Work{
-		Title: req.Title, Book: strings.TrimSpace(req.Book), Unit: strings.TrimSpace(req.Unit),
+		Title: req.Title, Subject: req.Subject, LevelRank: req.LevelRank, LevelName: req.LevelName,
+		Book: strings.TrimSpace(req.Book), Unit: strings.TrimSpace(req.Unit),
 		Description: strings.TrimSpace(req.Description), Difficulty: req.Difficulty, Status: req.Status,
 	})
 	if err != nil {

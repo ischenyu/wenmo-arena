@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PlayerAvatar from '@/components/user/PlayerAvatar.vue'
+import QuestionFigure from '@/components/game/QuestionFigure.vue'
 import type { FaceReveal, FaceSide, ModeQuestion } from '@/types'
 
 const props = withDefaults(
@@ -97,8 +98,16 @@ const label = props.side === 'host' ? '玩家一' : '玩家二'
             dimmed: i !== props.result.correctIndex,
           }"
         >
-          <span>{{ String.fromCharCode(65 + i) }}</span
-          >{{ option }}
+          <span>{{ String.fromCharCode(65 + i) }}</span>
+          <QuestionFigure
+            v-if="props.revealQuestion.optionFigures?.[i]"
+            :svg="props.revealQuestion.optionFigures[i]"
+            :alt="`选项 ${String.fromCharCode(65 + i)}`"
+            compact
+          />
+          <template v-if="!props.revealQuestion.hideChoiceText || !props.revealQuestion.optionFigures?.[i]">
+            {{ option }}
+          </template>
         </div>
       </div>
       <div v-else class="reveal-answer">
@@ -131,6 +140,7 @@ const label = props.side === 'host' ? '玩家一' : '玩家二'
           }}</span>
         </div>
         <h2 class="q-title">{{ props.player.question.question }}</h2>
+        <QuestionFigure v-if="props.player.question.figure" :svg="props.player.question.figure" />
         <div v-if="props.player.question.mode === 'choice'" class="options">
           <button
             v-for="(option, i) in props.player.question.options"
@@ -140,8 +150,16 @@ const label = props.side === 'host' ? '玩家一' : '玩家二'
             :class="{ guest: props.side === 'guest', selected: props.selected === i }"
             @click="emit('choose', i)"
           >
-            <span>{{ String.fromCharCode(65 + i) }}</span
-            ><b>{{ option }}</b>
+            <span>{{ String.fromCharCode(65 + i) }}</span>
+            <QuestionFigure
+              v-if="props.player.question.optionFigures?.[i]"
+              :svg="props.player.question.optionFigures[i]"
+              :alt="`选项 ${String.fromCharCode(65 + i)}`"
+              compact
+            />
+            <b v-if="!props.player.question.hideChoiceText || !props.player.question.optionFigures?.[i]">
+              {{ option }}
+            </b>
           </button>
         </div>
         <form

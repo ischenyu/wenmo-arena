@@ -4,7 +4,7 @@
 
 **和朋友一起，把语文玩明白。**
 
-一个可私有化部署的语文 / 英语分级知识在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持多学科题库、房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
+一个可私有化部署的语文、数学、英语、物理、化学、生物六科在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持多学科题库、房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
 
 </div>
 
@@ -37,7 +37,7 @@
 
 - **完整可运行**：登录注册、房间创建/加入/快速匹配、联机答题、实时计分、对局结算、排行榜、历史战绩、管理后台全链路打通。
 - **两种作答方式**：选择题由服务端随机打乱选项；输入题忽略空格与中英文标点，并支持配置多个可接受答案。
-- **多学科题库**：语文之外新增英语分级词汇，练习、面对面 PK、房间联机、题库都支持先选科目；英语按初中/高中/四级/六级/考研/托福/SAT 分级，高级别自动包含低级别。
+- **多学科题库**：语文、数学、英语、物理、化学、生物六科；练习、面对面 PK、房间联机、题库都支持先选科目和初中/高中级别，高级别自动包含低级别。数学/物理/化学/生物使用按章聚合的外部题库，英语继续保留分级词汇。
 - **免登录访客模式**：默认直接进入，可创建/加入房间、练习、面对面 PK；访客战绩不落排行榜，登录后自动保存。
 - **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。
 - **英语词义选择题**：英语词汇没有原始选项，系统用同级别词义、词性和相似汉字自动生成三个干扰项，服务端判分。
@@ -392,14 +392,16 @@ V  M  v  slot  seq(LE)     flags reserved PCM16LE mono
 
 ## 题库与数据库
 
-现有语文题库（69 部作品、2714 道题）直接复用：
+当前数据库（2026-12-13）有 **539 部作品 / 25,714 道题**，覆盖语文、数学、英语、物理、化学、生物六科：
 
-- `works`：作品/课
-- `questions`：题目、选项、答案、解析、指纹
+- 原有语文题库（69 部作品、2,714 题）和英语分级词汇（7 部作品、14,624 题）继续保留；
+- 从 `cn-math-taxonomy` 导入初中及以上题目 **8,376 道**，按「学科 + 章」聚合为 463 部作品；
+- `works`：作品/章；`questions`：题目、选项、答案、解析、图形、指纹
 - 新增业务表：`users`、`matches`、`match_players`、`match_answers`
-- 新增列（不破坏导入）：`difficulty`、`status`、`source`、`created_by`、`updated_at`、`answer_accept`
+- 新增列（不破坏导入）：`difficulty`、`status`、`source`、`created_by`、`updated_at`、`answer_accept`、
+  `external_id`、`figure`、`option_figures`、`hide_choice_text`
 
-迁移文件位于 [`migrations/0001_init.sql`](migrations/0001_init.sql)，使用 `schema_migrations` 记录版本。
+迁移文件位于 [`migrations/0001_init.sql`](migrations/0001_init.sql) 起的 `migrations/`，使用 `schema_migrations` 记录版本。外部题库的来源、授权、映射和重新导入方法见 [TAXONOMY_IMPORT.md](docs/TAXONOMY_IMPORT.md)；其数据使用 CC BY-NC 4.0，商业使用需另行授权，见 [许可证说明](docs/CN_MATH_TAXONOMY_LICENSE.txt)。
 
 - 作品指纹保持 `sha1(title|book)`
 - 题目指纹保持 `sha1(work_id|question)`
@@ -621,7 +623,7 @@ IP_DB_MAX_AGE=168h
 - [backup/wenmo-arena-20261210.sql](backup/wenmo-arena-20261210.sql)（历史版本）
 - [backup/wenmo-arena-20261209.sql](backup/wenmo-arena-20261209.sql)（历史版本）
 
-包含表结构、迁移记录（0001–0008）、正式账号与临时访客、语文 + 英语分级题库、对局和公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可；头像文件需另外复制 `UPLOAD_DIR/avatars/`。详细步骤见 [backup/README.md](backup/README.md)。
+包含表结构、迁移记录（0001–0009）、正式账号与临时访客、六科题库、对局和公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可；头像文件需另外复制 `UPLOAD_DIR/avatars/`。详细步骤见 [backup/README.md](backup/README.md)。
 
 ## 文档索引
 
@@ -666,7 +668,8 @@ A：在管理后台将玩家角色改为“管理员”，或直接更新 `users
 
 ## 致谢
 
-- 现有题库与导入结构由用户的 `extract_pg.py` 生成；
+- 现有语文题库与导入结构由用户的 `extract_pg.py` 生成；
+- 数学、英语、物理、化学、生物扩展题目来自 [cn-math-taxonomy](https://github.com/xiaoyang111222/cn-math-taxonomy)，按 CC BY-NC 4.0 授权使用；
 - WebSocket 读写泵、心跳、房间广播与重连思路参考了同目录 `fight-the-landlord` 的工程实践，本项目为独立实现并针对答题场景重写；
 - 视觉使用系统内置中文字体回退，不依赖外部字体 CDN。
 

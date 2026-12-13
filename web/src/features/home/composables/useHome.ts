@@ -162,7 +162,7 @@ export function useHome() {
     try {
       const [metaData, workData, board, types, subjectData] = await Promise.all([
         api.meta(),
-        api.works({ pageSize: 100 }),
+        api.allWorks(),
         api.leaderboard(6),
         api.questionTypes(),
         api.subjects(),

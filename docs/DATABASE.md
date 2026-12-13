@@ -11,8 +11,8 @@
 
 | 项目 | 数量 |
 | --- | --- |
-| `works` | 76 |
-| `questions` | 17331 |
+| `works` | 539 |
+| `questions` | 25714 |
 
 导入脚本生成的 `works` / `questions` 表结构保持兼容；应用只通过迁移追加列与业务表。
 
@@ -43,7 +43,8 @@ works 1 ───────< questions
 | description | TEXT | 可空 | 简介 |
 | source_file | TEXT | 可空 | 原始 HTML 路径 |
 | question_count | INTEGER | 默认 0 | 冗余题数 |
-| fingerprint | TEXT | UNIQUE | `sha1(title|book)` |
+| fingerprint | TEXT | UNIQUE | `sha1(title|book)`；外部题库使用来源指纹 |
+| external_id | TEXT | 可空，部分唯一 | 外部题库幂等键 |
 | imported_at | TIMESTAMPTZ | 默认 now() | |
 
 ### 3.2 questions
@@ -59,8 +60,12 @@ works 1 ───────< questions
 | answer_index | INTEGER | 可空 | 0..3 对应 A..D |
 | answer_text | TEXT | 可空 | 正确答案文本 |
 | explanation | TEXT | 可空 | 解析 |
+| figure | TEXT | 默认空串 | 题干内联 SVG |
+| option_figures | JSONB | 默认 `[]` | A-D 选项图形数组 |
+| hide_choice_text | BOOLEAN | 默认 false | 图形选项是否隐藏文字 |
 | raw_json | TEXT | 可空 | 原始对象 |
-| fingerprint | TEXT | UNIQUE | `sha1(work_id|question)` |
+| fingerprint | TEXT | UNIQUE | `sha1(work_id|question)`；外部题库使用来源指纹 |
+| external_id | TEXT | 可空，部分唯一 | 外部题库幂等键 |
 | imported_at | TIMESTAMPTZ | 默认 now() | |
 
 ### 3.3 原有索引

@@ -271,7 +271,9 @@ func (r *Room) broadcastQuestion() {
 		ID: mq.Question.ID, Index: g.Index + 1, Total: len(g.Questions),
 		QType: mq.Question.QType, WorkTitle: mq.Question.WorkTitle,
 		Prompt: mq.Question.Question, Options: mq.Options, Mode: mq.Mode,
-		Difficulty: mq.Question.Difficulty, Deadline: g.Deadline.UnixMilli(),
+		Figure: mq.Question.Figure, OptionFigures: mq.Question.OptionFigures,
+		HideChoiceText: mq.Question.HideChoiceText,
+		Difficulty:     mq.Question.Difficulty, Deadline: g.Deadline.UnixMilli(),
 		Duration: g.Seconds,
 	}
 	if mq.Mode == "input" {

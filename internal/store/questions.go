@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ const questionColumns = `q.id, q.work_id, COALESCE(w.title,''), COALESCE(w.book,
 	COALESCE(q.qtype,''), q.question,
 	COALESCE(q.option_a,''), COALESCE(q.option_b,''), COALESCE(q.option_c,''), COALESCE(q.option_d,''),
 	q.answer_index, COALESCE(q.answer_text,''), COALESCE(q.answer_accept,''), COALESCE(q.explanation,''),
+	COALESCE(q.figure,''), COALESCE(q.option_figures,'[]'::jsonb)::text, COALESCE(q.hide_choice_text,false),
 	COALESCE(q.difficulty,2), COALESCE(q.status,'published'), COALESCE(q.source,'imported'),
 	q.created_by, COALESCE(q.imported_at, now()), COALESCE(q.updated_at, now())`
 
@@ -22,10 +24,27 @@ func scanQuestion(row interface {
 	Scan(dest ...any) error
 }) (models.Question, error) {
 	var q models.Question
+	var optionFigures string
 	err := row.Scan(&q.ID, &q.WorkID, &q.WorkTitle, &q.Book, &q.Seq, &q.QType, &q.Question,
 		&q.Options[0], &q.Options[1], &q.Options[2], &q.Options[3],
-		&q.AnswerIndex, &q.AnswerText, &q.AnswerAccept, &q.Explanation, &q.Difficulty, &q.Status,
+		&q.AnswerIndex, &q.AnswerText, &q.AnswerAccept, &q.Explanation,
+		&q.Figure, &optionFigures, &q.HideChoiceText, &q.Difficulty, &q.Status,
 		&q.Source, &q.CreatedBy, &q.ImportedAt, &q.UpdatedAt)
+	if err == nil && optionFigures != "" && optionFigures != "[]" {
+		err = json.Unmarshal([]byte(optionFigures), &q.OptionFigures)
+		if err == nil {
+			empty := true
+			for _, fig := range q.OptionFigures {
+				if fig != "" {
+					empty = false
+					break
+				}
+			}
+			if empty {
+				q.OptionFigures = nil
+			}
+		}
+	}
 	q.Mode = models.QuestionMode(q.Options)
 	return q, err
 }
@@ -168,7 +187,7 @@ func (s *Store) CreateQuestion(ctx context.Context, q models.Question, createdBy
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now())
 		RETURNING id, work_id, (SELECT title FROM works WHERE id=$1), (SELECT COALESCE(book,'') FROM works WHERE id=$1),
 		seq, COALESCE(qtype,''), question, COALESCE(option_a,''), COALESCE(option_b,''), COALESCE(option_c,''), COALESCE(option_d,''),
-		answer_index, COALESCE(answer_text,''), COALESCE(answer_accept,''), COALESCE(explanation,''), COALESCE(difficulty,2), COALESCE(status,'published'),
+		answer_index, COALESCE(answer_text,''), COALESCE(answer_accept,''), COALESCE(explanation,''), '', '[]'::jsonb::text, FALSE, COALESCE(difficulty,2), COALESCE(status,'published'),
 		COALESCE(source,'imported'), created_by, COALESCE(imported_at,now()), COALESCE(updated_at,now())`,
 		q.WorkID, q.Seq, nullIfEmpty(q.QType), q.Question,
 		q.Options[0], q.Options[1], q.Options[2], q.Options[3],
@@ -205,7 +224,7 @@ func (s *Store) UpdateQuestion(ctx context.Context, id int64, q models.Question)
 		WHERE id=$1 RETURNING
 		id, work_id, (SELECT title FROM works WHERE id=$2), (SELECT COALESCE(book,'') FROM works WHERE id=$2),
 		seq, COALESCE(qtype,''), question, COALESCE(option_a,''), COALESCE(option_b,''), COALESCE(option_c,''), COALESCE(option_d,''),
-		answer_index, COALESCE(answer_text,''), COALESCE(answer_accept,''), COALESCE(explanation,''), COALESCE(difficulty,2), COALESCE(status,'published'),
+		answer_index, COALESCE(answer_text,''), COALESCE(answer_accept,''), COALESCE(explanation,''), '', '[]'::jsonb::text, FALSE, COALESCE(difficulty,2), COALESCE(status,'published'),
 		COALESCE(source,'imported'), created_by, COALESCE(imported_at,now()), COALESCE(updated_at,now())`,
 		id, q.WorkID, q.Seq, nullIfEmpty(q.QType), q.Question,
 		q.Options[0], q.Options[1], q.Options[2], q.Options[3],

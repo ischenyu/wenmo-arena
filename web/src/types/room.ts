@@ -63,6 +63,9 @@ export interface GameQuestion {
   workTitle: string
   question: string
   options: string[]
+  figure?: string
+  optionFigures?: string[]
+  hideChoiceText?: boolean
   mode: 'choice' | 'input'
   difficulty: number
   deadline: number

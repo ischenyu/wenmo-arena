@@ -43,6 +43,9 @@ export interface Question {
   answerText?: string
   answerAccept?: string
   explanation?: string
+  figure?: string
+  optionFigures?: string[]
+  hideChoiceText?: boolean
   difficulty: number
   status: 'published' | 'draft'
   source?: string
@@ -69,6 +72,9 @@ export interface ModeQuestion {
   qtype: string
   question: string
   options: string[]
+  figure?: string
+  optionFigures?: string[]
+  hideChoiceText?: boolean
   mode: 'choice' | 'input'
   difficulty: number
 }

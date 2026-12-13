@@ -52,25 +52,28 @@ type Work struct {
 // Question 题目。Options 永远是长度为 4 的数组（A-D），
 // 输入题的选项可以为空字符串。AnswerIndex 只在管理端/服务端使用。
 type Question struct {
-	ID           int64      `json:"id"`
-	WorkID       int64      `json:"workId"`
-	WorkTitle    string     `json:"workTitle,omitempty"`
-	Book         string     `json:"book,omitempty"`
-	Seq          *int       `json:"seq,omitempty"`
-	QType        string     `json:"qtype"`
-	Question     string     `json:"question"`
-	Options      [4]string  `json:"options"`
-	Mode         string     `json:"mode"`
-	AnswerIndex  *int       `json:"answerIndex,omitempty"`
-	AnswerText   string     `json:"answerText,omitempty"`
-	AnswerAccept string     `json:"answerAccept,omitempty"`
-	Explanation  string     `json:"explanation,omitempty"`
-	Difficulty   int        `json:"difficulty"`
-	Status       string     `json:"status"`
-	Source       string     `json:"source"`
-	CreatedBy    *int64     `json:"createdBy,omitempty"`
-	ImportedAt   time.Time  `json:"importedAt"`
-	UpdatedAt    *time.Time `json:"updatedAt,omitempty"`
+	ID             int64      `json:"id"`
+	WorkID         int64      `json:"workId"`
+	WorkTitle      string     `json:"workTitle,omitempty"`
+	Book           string     `json:"book,omitempty"`
+	Seq            *int       `json:"seq,omitempty"`
+	QType          string     `json:"qtype"`
+	Question       string     `json:"question"`
+	Options        [4]string  `json:"options"`
+	Mode           string     `json:"mode"`
+	AnswerIndex    *int       `json:"answerIndex,omitempty"`
+	AnswerText     string     `json:"answerText,omitempty"`
+	AnswerAccept   string     `json:"answerAccept,omitempty"`
+	Explanation    string     `json:"explanation,omitempty"`
+	Figure         string     `json:"figure,omitempty"`
+	OptionFigures  []string   `json:"optionFigures,omitempty"`
+	HideChoiceText bool       `json:"hideChoiceText,omitempty"`
+	Difficulty     int        `json:"difficulty"`
+	Status         string     `json:"status"`
+	Source         string     `json:"source"`
+	CreatedBy      *int64     `json:"createdBy,omitempty"`
+	ImportedAt     time.Time  `json:"importedAt"`
+	UpdatedAt      *time.Time `json:"updatedAt,omitempty"`
 }
 
 // QuestionMode 判断题目使用选择还是输入作答。

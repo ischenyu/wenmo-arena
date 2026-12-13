@@ -33,3 +33,10 @@ data/uploads/
 cmd/server/data
 __debug*
 backup/
+
+# IP 属地数据库（运行时自动下载）
+data/*.xdb
+
+# Python
+__pycache__/
+*.pyc

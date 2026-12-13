@@ -2,6 +2,7 @@
 import PlayerAvatar from '@/components/user/PlayerAvatar.vue'
 import BaseSelect from '@/components/common/BaseSelect.vue'
 import SubjectChooser from '@/components/game/SubjectChooser.vue'
+import QuestionFigure from '@/components/game/QuestionFigure.vue'
 import { usePractice } from './composables/usePractice'
 
 const {
@@ -147,6 +148,7 @@ const {
               <span class="p-mode">{{ question.mode === 'input' ? '输入题' : '选择题' }}</span>
             </div>
             <h2>{{ question.question }}</h2>
+            <QuestionFigure v-if="question.figure" :svg="question.figure" />
 
             <div v-if="!result" class="p-options">
               <template v-if="question.mode === 'choice'">
@@ -159,7 +161,13 @@ const {
                   @click="selected = i"
                 >
                   <span>{{ String.fromCharCode(65 + i) }}</span>
-                  <b>{{ option }}</b>
+                  <QuestionFigure
+                    v-if="question.optionFigures?.[i]"
+                    :svg="question.optionFigures[i]"
+                    :alt="`选项 ${String.fromCharCode(65 + i)}`"
+                    compact
+                  />
+                  <b v-if="!question.hideChoiceText || !question.optionFigures?.[i]">{{ option }}</b>
                 </button>
               </template>
               <form v-else class="p-input" @submit.prevent="submitAnswer">
@@ -202,7 +210,13 @@ const {
                   }"
                 >
                   <span>{{ String.fromCharCode(65 + i) }}</span>
-                  <b>{{ option }}</b>
+                  <QuestionFigure
+                    v-if="question.optionFigures?.[i]"
+                    :svg="question.optionFigures[i]"
+                    :alt="`选项 ${String.fromCharCode(65 + i)}`"
+                    compact
+                  />
+                  <b v-if="!question.hideChoiceText || !question.optionFigures?.[i]">{{ option }}</b>
                   <em v-if="i === result.correctIndex">正确答案</em>
                   <em v-else-if="i === selected">你的选择</em>
                 </div>

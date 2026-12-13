@@ -33,6 +33,7 @@ func QuestionMap(q models.Question) map[string]any {
 		"id": q.ID, "workId": q.WorkID, "workTitle": q.WorkTitle,
 		"qtype": q.QType, "question": q.Question, "options": q.Options,
 		"mode": q.Mode, "difficulty": q.Difficulty,
+		"figure": q.Figure, "optionFigures": q.OptionFigures, "hideChoiceText": q.HideChoiceText,
 	}
 }
 

@@ -67,8 +67,8 @@ function chooseLevel(value: string | number) {
 
     <div v-if="levels.length" class="level-row">
       <div class="level-label">
-        <span>词汇级别</span>
-        <small>高级别自动包含低级别</small>
+        <span>内容级别</span>
+        <small>高级别包含低级别</small>
       </div>
       <BaseSelect
         :model-value="maxLevel"

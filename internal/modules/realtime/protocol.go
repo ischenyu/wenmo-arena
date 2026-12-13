@@ -143,17 +143,20 @@ type GameView struct {
 }
 
 type QuestionView struct {
-	ID         int64     `json:"id"`
-	Index      int       `json:"index"`
-	Total      int       `json:"total"`
-	QType      string    `json:"qtype"`
-	WorkTitle  string    `json:"workTitle"`
-	Prompt     string    `json:"question"`
-	Options    [4]string `json:"options"`
-	Mode       string    `json:"mode"`
-	Difficulty int       `json:"difficulty"`
-	Deadline   int64     `json:"deadline"`
-	Duration   int       `json:"duration"`
+	ID             int64     `json:"id"`
+	Index          int       `json:"index"`
+	Total          int       `json:"total"`
+	QType          string    `json:"qtype"`
+	WorkTitle      string    `json:"workTitle"`
+	Prompt         string    `json:"question"`
+	Options        [4]string `json:"options"`
+	Figure         string    `json:"figure,omitempty"`
+	OptionFigures  []string  `json:"optionFigures,omitempty"`
+	HideChoiceText bool      `json:"hideChoiceText,omitempty"`
+	Mode           string    `json:"mode"`
+	Difficulty     int       `json:"difficulty"`
+	Deadline       int64     `json:"deadline"`
+	Duration       int       `json:"duration"`
 }
 
 type AnswerView struct {

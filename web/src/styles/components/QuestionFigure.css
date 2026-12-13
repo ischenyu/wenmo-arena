@@ -1,0 +1,19 @@
+.question-figure {
+  display: block;
+  width: auto;
+  max-width: min(100%, 560px);
+  max-height: 320px;
+  margin: 0.85rem auto 0.2rem;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.question-figure.compact {
+  width: auto;
+  max-width: min(100%, 190px);
+  max-height: 110px;
+  margin: 0;
+  border-radius: 6px;
+  background: transparent;
+}
