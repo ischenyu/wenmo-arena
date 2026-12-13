@@ -1,0 +1,69 @@
+.modal-mask,
+.result-mask {
+  background: rgba(34, 66, 50, 0.32) !important;
+  backdrop-filter: blur(8px);
+}
+
+.modal-panel,
+.result-card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(105, 218, 178, 0.08), transparent 38%), #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.1) !important;
+  box-shadow: 0 28px 80px rgba(31, 71, 49, 0.18) !important;
+}
+
+.modal-head,
+.modal-foot {
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.modal-head h3 {
+  color: var(--text);
+}
+
+.result-top h2 {
+  background: linear-gradient(180deg, #20bd95, #0b9474 62%, #087f63) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+}
+
+.result-top p,
+.result-top .eyebrow {
+  color: #7f9789 !important;
+}
+
+.podium-item {
+  background: #f9fcf9 !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.podium-item.first {
+  background: linear-gradient(180deg, #fff7e4, #fffdf7) !important;
+  border-color: rgba(241, 184, 78, 0.35) !important;
+}
+
+.podium-item strong {
+  color: var(--text) !important;
+}
+
+.rank-badge {
+  background: #ffffff !important;
+  color: #0f9d79 !important;
+}
+
+.my-summary {
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.standing-row {
+  background: #f8fbf9 !important;
+}
+
+.standing-row.self {
+  background: #eaf9f2 !important;
+}
+
+.standing-row .name {
+  color: #3b5949 !important;
+}

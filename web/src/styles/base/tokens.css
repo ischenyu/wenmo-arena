@@ -1,0 +1,39 @@
+:root {
+  color-scheme: light;
+  --ink-990: #f5faf5;
+  --ink-950: #eef7f1;
+  --ink-900: #ffffff;
+  --ink-850: #f6faf7;
+  --ink-800: #eaf3ed;
+  --ink-700: #d7e8dc;
+  --ink-600: #bed8c8;
+  --paper: #17251d;
+  --paper-soft: #41594b;
+  --gold: #12a37c;
+  --gold-bright: #087f63;
+  --gold-dim: #4f9c83;
+  --vermilion: #f26f52;
+  --vermilion-deep: #d45138;
+  --jade: #12a37c;
+  --jade-deep: #087f63;
+  --azure: #4e8cff;
+  --text: #1d2a22;
+  --text-soft: #405749;
+  --muted: #60776a;
+  --danger: #e05645;
+  --success: #12a37c;
+  --border: rgba(26, 67, 47, 0.12);
+  --border-strong: rgba(18, 163, 124, 0.35);
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.93);
+  --shadow-lg: 0 24px 64px rgba(36, 78, 55, 0.14);
+  --shadow-md: 0 12px 34px rgba(36, 78, 55, 0.09);
+  --font-display:
+    'Nunito', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-body: 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+  --header-h: 72px;
+}

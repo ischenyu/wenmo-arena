@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { api, getAPIToken, setAPIToken } from '@/lib/api'
+import { api, getAPIToken, setAPIToken } from '@/api'
 import { useSocketStore } from '@/lib/socket'
 import type { User } from '@/types'
 

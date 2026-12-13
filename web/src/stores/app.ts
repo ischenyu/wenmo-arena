@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { api } from '@/lib/api'
+import { api } from '@/api'
 import type { PublicConfig } from '@/types'
 
 export const useAppStore = defineStore('app', () => {

@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { api } from '@/lib/api'
+import { api } from '@/api'
 import type { WSTicket } from '@/types'
+import { websocketURL } from '@/config/server'
 
 type Handler = (payload: any, meta: { ts: number; type: string }) => void
 type BinaryHandler = (data: ArrayBuffer) => void
@@ -76,7 +77,7 @@ export const useSocketStore = defineStore('socket', () => {
     try {
       const ticket: WSTicket = await api.wsTicket()
       if (manualClose) return
-      const base = import.meta.env.VITE_WS_URL || defaultWSURL()
+      const base = websocketURL()
       const sep = base.includes('?') ? '&' : '?'
       const ws = new WebSocket(`${base}${sep}ticket=${encodeURIComponent(ticket.ticket)}`)
       ws.binaryType = 'arraybuffer'
@@ -233,11 +234,6 @@ export const useSocketStore = defineStore('socket', () => {
     resetReconnect,
   }
 })
-
-function defaultWSURL() {
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${protocol}//${location.host}/ws`
-}
 
 function nowMS() {
   return Date.now()

@@ -300,6 +300,31 @@ WEB_DIST=/absolute/path/to/dist
 
 内置前端与外部目录共用同一套静态文件路由。
 
+### 6. 前后端分离部署（可选）
+
+后端可以只提供 API 与 WebSocket，由 Nginx/CDN 独立托管前端：
+
+```env
+# Go 服务
+SERVE_WEB=false
+ALLOWED_ORIGINS=https://game.example.com
+# 可选：由前端 CI 将构建标识同步过来，用于旧页面自动刷新
+FRONTEND_BUILD_ID=xxxx
+```
+
+```env
+# 前端构建
+VITE_SERVER_URL=https://api.example.com
+# 或分别指定
+# VITE_API_BASE=https://api.example.com/api
+# VITE_WS_URL=wss://api.example.com/ws
+```
+
+`VITE_SERVER_URL` 会同时用于 API、WebSocket、`/uploads` 头像和 `/audio` 资源；
+前端不再假设与后端同源。Nginx 只需把 `/api/`、`/ws`、`/uploads/`、`/audio/`
+转发到 Go 服务（参考 `deploy/nginx.conf`）。架构细节见
+[架构说明](docs/ARCHITECTURE.md)。
+
 ## 默认管理员
 
 首次启动且数据库中不存在该用户名时自动创建：
@@ -387,30 +412,42 @@ V  M  v  slot  seq(LE)     flags reserved PCM16LE mono
 
 ```text
 wenmo-arena/
-├── cmd/server/               # Go 服务入口
+├── cmd/server/                  # 仅负责启动、迁移、信号处理
 ├── internal/
-│   ├── auth/                 # JWT / bcrypt / 校验
-│   ├── config/               # 环境变量配置
-│   ├── httpapi/              # Gin 路由、中间件、REST/Admin API
-│   ├── models/               # 领域 DTO
-│   ├── realtime/             # WebSocket Hub、房间、对局、语音中转
-│   ├── store/                # pgx 数据访问与迁移执行器
-│   └── webui/                # go:embed 前端构建产物
-├── migrations/               # 嵌入式 SQL 迁移
-├── web/                      # Vue 3 + TS 前端
-│   ├── public/audio/         # BGM 与 AudioWorklet
+│   ├── server/                  # 组装层：路由、静态资源、模块注册
+│   ├── httpx/                   # 共享 HTTP 内核：鉴权、限流、响应、依赖容器
+│   ├── modules/                 # 按业务边界拆分的后端模块
+│   │   ├── account/             # 注册登录、邮箱、会话、个人资料、头像
+│   │   ├── catalog/             # 学科、题库、作品、公开题目
+│   │   ├── practice/            # 单人练习
+│   │   ├── duel/                # 面对面 PK
+│   │   ├── admin/               # 后台：作品/题目/用户/公告/安全事件
+│   │   ├── system/              # 配置、健康检查、排行榜、公告
+│   │   └── realtime/            # WebSocket Hub、房间、语音中转
+│   ├── modes/                   # 练习/对战共享的出题与判分规则
+│   ├── models/                  # 领域 DTO
+│   ├── store/                   # pgx 数据访问与迁移执行器
+│   ├── auth/ config/ iploc/ mailer/  # 可复用基础服务
+│   └── webui/                   # go:embed 前端构建产物（可选）
+├── migrations/                  # 嵌入式 SQL 迁移
+├── web/                         # Vue 3 + TS 前端（可独立部署）
+│   ├── public/audio/            # BGM 与 AudioWorklet
 │   └── src/
-│       ├── components/       # 视觉组件
-│       ├── lib/              # API / Socket / 音乐 / 音效
-│       ├── stores/           # Pinia：auth / room / voice / ui
-│       ├── views/            # 登录、大厅、房间、题库、排行、个人、管理
-│       └── styles/           # 设计令牌与动画
-├── deploy/                   # Nginx / systemd 部署样例
-├── docs/                     # 架构、协议、语音、API、部署、数据库
+│       ├── api/                 # client + auth/catalog/practice/duel/admin
+│       ├── config/              # 独立部署时的 API/WS/资源地址
+│       ├── types/               # 按领域拆分的类型定义
+│       ├── components/          # common/layout/user/game/voice/media/notices
+│       ├── features/            # 页面 + 页面组件 + 组合式函数
+│       │   └── room/            # RoomView.vue + composables/useRoom.ts
+│       ├── stores/              # Pinia：auth / room / voice / ui
+│       ├── lib/                 # Socket / 音乐 / 音效
+│       └── styles/              # base/theme/views/components/features
+├── deploy/                      # Nginx / systemd 部署样例
+├── docs/                        # 架构、协议、语音、API、部署、数据库
 ├── Dockerfile
 ├── docker-compose.yml
-├── vercel.json               # 整站 Vercel 入口
-├── scripts/vercel-build.sh   # Vercel 构建脚本
+├── vercel.json                  # 整站 Vercel 入口
+├── scripts/vercel-build.sh      # Vercel 构建脚本
 ├── .vercelignore
 ├── Makefile
 └── .env.example
@@ -619,7 +656,7 @@ A：确认使用 HTTPS/localhost；在地址栏允许麦克风；先点“开启
 A：不会。同一账号重连后服务端自动将其挂回原房间和当前题目；语音需要重新开启。
 
 **Q：能否使用 CDN 托管前端？**
-A：可以。设置 `WEB_DIST` 指向外部构建目录，或把 `web/dist` 单独部署到 CDN，并配置 `VITE_API_BASE` / `VITE_WS_URL`、`ALLOWED_ORIGINS`。默认模式则是一个二进制自带全部资源。
+A：可以。设置 `SERVE_WEB=false` 后把 `web/dist` 单独部署到 CDN，前端配置 `VITE_SERVER_URL`（或 `VITE_API_BASE` / `VITE_WS_URL`），后端配置 `ALLOWED_ORIGINS`。也可以保留默认模式，让一个二进制自带全部资源。
 
 **Q：音乐/音效怎么替换？**
 A：替换 `web/public/audio/lobby.wav` 与 `game.wav`，或在 `web/src/lib/music.ts` 修改路径。详见 [audio README](web/public/audio/README.md)。

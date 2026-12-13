@@ -10,33 +10,47 @@
 - **浏览器 WebRTC**：语音优先 P2P Mesh；失败后回落到 WebSocket 中转。
 
 ```text
-web/src/views ──> stores(room/voice/auth) ──> lib/api + lib/socket
-                                                   │
-                                      ┌────────────┴────────────┐
-                                      ▼                         ▼
-                                Gin HTTP API               WebSocket Hub
-                                      │                         │
-                                      └──────────┬──────────────┘
-                                                 ▼
-                                            store.Store
-                                                 │
-                                            pgxpool
-                                                 │
-                                            PostgreSQL
+web/src/features ──> components + composables ──> api/* + stores + lib/socket
+                                                             │
+                                               ┌─────────────┴─────────────┐
+                                               ▼                           ▼
+                                      internal/server              WebSocket Hub
+                                               │                  modules/realtime
+                                  ┌────────────┼────────────┐
+                                  ▼            ▼            ▼
+                              account      catalog      practice/duel/admin/system
+                                  └────────────┴────────────┘
+                                               ▼
+                                          store.Store
+                                               │
+                                          pgxpool
+                                               │
+                                          PostgreSQL
 ```
 
 ## 2. 后端模块
 
 | 包 | 职责 |
 | --- | --- |
+| `internal/server` | 组装层：创建依赖、注册模块、挂载静态资源；不含业务处理器 |
+| `internal/httpx` | 共享 HTTP 内核：鉴权中间件、限流、安全头、统一响应、参数解析 |
+| `internal/modules/account` | 注册登录、访客、邮箱验证、密码重置、资料、头像、公开主页 |
+| `internal/modules/catalog` | 学科、分级、作品、公开题目 |
+| `internal/modules/practice` | 单人练习会话与判分 |
+| `internal/modules/duel` | 面对面 PK 的创建、作答、状态与结算 |
+| `internal/modules/admin` | 后台作品/题目/用户/公告/安全事件 |
+| `internal/modules/system` | 健康检查、公开配置、排行榜、公告 |
+| `internal/modules/realtime` | Hub、Client、Room、游戏状态机、语音信令与中转 |
+| `internal/modes` | 练习/对战共享的抽题条件、题目视图与判分规则 |
 | `internal/config` | 读取 `.env` / 环境变量，校验关键配置 |
 | `internal/auth` | bcrypt、JWT 访问令牌、短时 WS 票据、字段校验 |
 | `internal/store` | pgxpool、迁移执行器、用户/题库/对局数据访问 |
-| `internal/httpapi` | Gin 路由、CORS、安全头、请求日志、限流、REST/Admin 处理器 |
-| `internal/realtime` | Hub、Client、Room、游戏状态机、语音信令与中转 |
 | `internal/models` | 领域 DTO 与分页结构 |
 | `migrations` | `embed.FS` 内嵌 SQL 迁移 |
-| `internal/webui` | `go:embed` 内嵌前端构建产物（HTML/JS/CSS/音频/AudioWorklet） |
+| `internal/webui` | `go:embed` 内嵌前端构建产物；`SERVE_WEB=false` 时可不用 |
+
+模块之间不互相 import；共享能力只通过 `httpx.Deps`、`store.Store`、`models`、
+`modes` 和 `auth` 注入。`internal/server` 是唯一允许同时 import 所有模块的地方。
 
 ### 2.1 启动顺序
 
@@ -44,7 +58,7 @@ web/src/views ──> stores(room/voice/auth) ──> lib/api + lib/socket
 2. `store.New()`：创建 pgxpool 并 Ping。
 3. `store.Migrate()`：获取 advisory lock，按文件名执行未应用迁移。
 4. `SeedAdmin()`：管理员不存在时创建，不覆盖已有密码。
-5. 构建 `auth.Service`、`realtime.Hub`、`httpapi.API`。
+5. 构建 `auth.Service`、`realtime.Hub`、`server.Server`，由 server 注册各业务模块。
 6. 启动 HTTP 服务与 Hub 后台清理协程。
 7. 收到 SIGINT/SIGTERM 后先关闭 WebSocket 客户端，再 HTTP 优雅关闭。
 
@@ -179,7 +193,7 @@ Vercel Functions 支持 WebSocket，`/api/config` 在 Vercel 环境返回 `realt
 
 ## 6. 语音架构
 
-### 5.1 P2P Mesh
+### 6.1 P2P Mesh
 
 ```text
 A ──────── offer/answer/ice (WebSocket 信令) ──────── B
@@ -191,7 +205,7 @@ A ─────────────── RTP/Opus (WebRTC DTLS-SRTP) ─�
 - 服务端只转发 `voice_signal`，不接触 P2P 的音频；SDP 长度限制 16 KB。
 - 连接状态 `connected` 后显示“P2P 直连 n/n”。
 
-### 5.2 PCM 服务器中转
+### 6.2 PCM 服务器中转
 
 - 客户端使用 16 kHz 单声道 `AudioContext` + AudioWorklet，每 20ms 产生 320 个 Int16 样本。
 - Go 服务端只校验帧头、改写 sender slot、向同房间开启语音的玩家广播。
@@ -202,7 +216,7 @@ A ─────────────── RTP/Opus (WebRTC DTLS-SRTP) ─�
 
 ## 7. 前端架构
 
-### 6.1 状态
+### 7.1 状态
 
 | Store | 职责 |
 | --- | --- |
@@ -211,13 +225,34 @@ A ─────────────── RTP/Opus (WebRTC DTLS-SRTP) ─�
 | `voice` | 麦克风、WebRTC Peer、AudioWorklet、中转播放、音量 |
 | `ui` | Toast |
 
-`lib/socket.ts` 负责单例 WebSocket、票据获取、指数退避重连、心跳、延迟与时钟偏移；`lib/api.ts` 是 typed fetch 封装。
+页面按业务放在 `src/features/<feature>/`，每个功能包含：
 
-### 6.2 时钟
+```text
+features/
+├── room/
+│   ├── RoomView.vue              # 只保留模板与组件装配
+│   ├── composables/useRoom.ts    # 状态、生命周期、事件
+│   └── components/               # 该功能专属组件
+├── face/
+├── practice/
+├── profile/
+├── admin/
+└── ...
+```
+
+通用组件按职责分在 `components/common|layout|user|game|voice|media|notices`。
+HTTP 客户端拆为 `src/api/client.ts` 与 `auth|catalog|practice|duel|admin` 模块；
+类型按领域拆在 `src/types/*`。`src/config/server.ts` 统一解析
+`VITE_SERVER_URL` / `VITE_API_BASE` / `VITE_WS_URL`，并给 `/uploads`、`/audio`
+加上后端源地址，因此前端可以独立部署。
+
+`lib/socket.ts` 负责单例 WebSocket、票据获取、指数退避重连、心跳、延迟与时钟偏移。
+
+### 7.2 时钟
 
 服务端所有截止时间以 Unix 毫秒下发。前端根据 `connected` / `pong` 计算 `serverTime = Date.now() + clockOffset`，倒计时不受本地系统时间偏差影响。
 
-### 6.3 页面
+### 7.3 页面
 
 - `/login`：登录/注册
 - `/`：大厅、快速匹配、创建房间、房间列表、排行榜、题库推荐
@@ -252,7 +287,7 @@ A ─────────────── RTP/Opus (WebRTC DTLS-SRTP) ─�
 
 - 将 Redis 接入房间登记、横向多实例路由与分布式锁；
 - 以 Opus + SFU（如 LiveKit / ion-sfu）替换 PCM 中转；
-- 增加 OAuth / 邮箱验证 / 密码重置；
+- 增加 OAuth 第三方登录；
 - 增加赛季、ELO、题目正确率统计与错题本；
 - 以对象存储承载头像与题目图片，替换 URL 字段；
 - 把进程内限流迁移到 Redis。

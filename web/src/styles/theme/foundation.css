@@ -1,0 +1,78 @@
+/*
+ * Fresh theme layer.
+ * The base tokens are light; these overrides replace the remaining hard-coded
+ * dark surfaces from the first visual iteration.
+ */
+
+body {
+  color: var(--text);
+}
+
+.app-header.scrolled,
+.app-header.menu-open {
+  background: rgba(250, 253, 250, 0.9) !important;
+  border-bottom-color: rgba(26, 67, 47, 0.08) !important;
+  box-shadow: 0 8px 30px rgba(41, 81, 58, 0.05);
+}
+
+.mobile-nav {
+  background: rgba(250, 253, 250, 0.98) !important;
+  border-bottom-color: rgba(26, 67, 47, 0.08) !important;
+}
+
+.nav-link {
+  color: var(--text-soft) !important;
+}
+
+.nav-link:hover {
+  background: rgba(18, 163, 124, 0.06) !important;
+  color: var(--text) !important;
+}
+
+.nav-link.active {
+  background: #e8f8f1 !important;
+  color: #087f63 !important;
+}
+
+.nav-link.active::after {
+  background: #12a37c !important;
+}
+
+.user-menu {
+  background: #ffffff !important;
+}
+
+.menu-head,
+.leader-foot,
+.home-foot,
+.rank-foot,
+.divider,
+.chat-head,
+.chat-form,
+.score-foot,
+.waiting-tip,
+.reveal-players,
+.profile-quote,
+.work-card,
+.question-item,
+.toolbar {
+  border-color: rgba(26, 67, 47, 0.1) !important;
+}
+
+.connection.practice {
+  color: #6f8277 !important;
+}
+
+.connection.practice i {
+  background: #8ab9ff !important;
+  box-shadow: 0 0 8px rgba(138, 185, 255, 0.7) !important;
+}
+
+.connection.open {
+  color: #0f9d79 !important;
+}
+
+.menu-item:hover {
+  background: #effaf5 !important;
+  color: #087f63 !important;
+}

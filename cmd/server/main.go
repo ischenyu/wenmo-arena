@@ -12,9 +12,9 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
-	"wenmo-arena/internal/httpapi"
 	"wenmo-arena/internal/iploc"
-	"wenmo-arena/internal/realtime"
+	"wenmo-arena/internal/modules/realtime"
+	"wenmo-arena/internal/server"
 	"wenmo-arena/internal/store"
 	"wenmo-arena/migrations"
 )
@@ -69,7 +69,7 @@ func main() {
 	geo.Start(context.Background())
 	hub := realtime.NewHub(cfg, st, authSvc, geo)
 	hub.StartBackground(context.Background())
-	api := httpapi.New(cfg, st, authSvc, hub, geo)
+	api := server.New(cfg, st, authSvc, hub, geo)
 
 	server := &http.Server{
 		Addr:              cfg.Addr,

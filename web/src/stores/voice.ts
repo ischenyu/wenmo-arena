@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { api } from '@/lib/api'
+import { api } from '@/api'
+import { assetURL } from '@/config/server'
 import { useSocketStore } from '@/lib/socket'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
@@ -512,7 +513,7 @@ export const useVoiceStore = defineStore('voice', () => {
     const ctx = ensureAudioContext()
     if (!relayWorkletLoaded) {
       try {
-        await ctx.audioWorklet.addModule('/audio/pcm-worklet.js')
+        await ctx.audioWorklet.addModule(assetURL('/audio/pcm-worklet.js'))
         relayWorkletLoaded = true
       } catch (err) {
         console.warn('worklet load', err)

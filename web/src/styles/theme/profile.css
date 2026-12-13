@@ -1,0 +1,58 @@
+.profile-main {
+  background:
+    radial-gradient(circle at 80% 0%, rgba(105, 218, 178, 0.1), transparent 45%), #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.profile-bg-mark {
+  color: rgba(18, 163, 124, 0.045) !important;
+}
+
+.name-line h1,
+.badge strong,
+.account-link {
+  color: var(--text) !important;
+}
+
+.history-row:hover {
+  background: #f5fcf8 !important;
+}
+
+.history-row {
+  border-color: rgba(26, 67, 47, 0.06) !important;
+}
+
+.badge {
+  background: #f8fcf9 !important;
+}
+
+.profile-quote {
+  color: #597566 !important;
+  background: #f8fcf9 !important;
+}
+
+.profile-info p,
+.profile-stats span,
+.quick-stats,
+.history-panel .quick-stats,
+.history-loading,
+.empty p,
+.head-stats span,
+.detail-desc,
+.detail-empty,
+.detail-loading,
+.qtype-cloud .cloud-label {
+  color: #6f8277 !important;
+}
+
+.history-date small,
+.history-room small,
+.history-correct small,
+.history-rank small,
+.profile-head .username {
+  color: #7f9286 !important;
+}
+
+.setting-line {
+  border-bottom-color: rgba(26, 67, 47, 0.07) !important;
+}

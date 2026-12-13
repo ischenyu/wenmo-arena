@@ -1,0 +1,133 @@
+.toast {
+  background: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 16px 40px rgba(35, 80, 55, 0.12) !important;
+}
+
+.toast-text {
+  color: var(--text) !important;
+}
+
+.music-dock .dock-inner,
+.volume-pop {
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 12px 32px rgba(35, 80, 55, 0.12) !important;
+}
+
+.track-name {
+  color: var(--text) !important;
+}
+
+.track-state,
+.vol-label,
+.sfx-toggle {
+  color: #7f9789 !important;
+}
+
+.disc {
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      transparent 0 3px,
+      rgba(18, 163, 124, 0.07) 3px 4px
+    ),
+    radial-gradient(circle at center, #dff7ee 0 22%, #ffffff 24% 100%) !important;
+  border-color: rgba(18, 163, 124, 0.24) !important;
+}
+
+.bars i {
+  background: #a8cdbc !important;
+}
+
+.music-btn.playing .bars i {
+  background: #0f9d79 !important;
+}
+
+.voice-panel {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(105, 218, 178, 0.12), transparent 55%), #f9fdfb !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.mic-glyph {
+  background: #ffffff !important;
+}
+
+.participant.speaking {
+  background: #eefaf4 !important;
+}
+
+.voice-action {
+  background: #ffffff !important;
+}
+
+.segmented {
+  background: #f4f9f6 !important;
+}
+
+.segmented button.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #20bd95, #0b9474) !important;
+}
+
+.work-toggle {
+  background: #f8fcf9 !important;
+}
+
+.work-picker {
+  background: #fbfdfb !important;
+}
+
+.work-option:hover {
+  background: #f1faf5 !important;
+}
+
+.work-option.checked {
+  background: #eaf9f2 !important;
+}
+
+.pagination .page-btn.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #20bd95, #0b9474) !important;
+}
+
+.page-btn {
+  color: #7e9487 !important;
+}
+
+.connection-banner,
+.rejoin-banner {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #466453 !important;
+  border-color: rgba(18, 163, 124, 0.18) !important;
+  box-shadow: 0 12px 30px rgba(35, 80, 55, 0.1) !important;
+}
+
+.rejoin-banner b,
+.rejoin-banner i {
+  color: #0f9d79 !important;
+}
+
+.rejoin-mark {
+  background: #eaf9f2 !important;
+  color: #0f9d79 !important;
+}
+
+.panel-flat {
+  background: rgba(255, 255, 255, 0.76) !important;
+  border-color: rgba(26, 67, 47, 0.08) !important;
+}
+
+.empty-mark {
+  color: rgba(18, 163, 124, 0.18) !important;
+}
+
+/* Small screens: keep decorations from stealing space. */
+@media (max-width: 900px) {
+  .quiz-stack {
+    display: none;
+  }
+
+  .hero-side h1 {
+    font-size: clamp(2.8rem, 13vw, 4.2rem) !important;
+  }
+}

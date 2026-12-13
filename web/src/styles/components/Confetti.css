@@ -1,0 +1,14 @@
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.piece {
+  position: absolute;
+  top: -10vh;
+  animation: confetti-fall linear forwards;
+  opacity: 0.9;
+}

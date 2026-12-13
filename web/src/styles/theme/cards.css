@@ -1,0 +1,26 @@
+.work-card {
+  background: #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.work-card:hover {
+  border-color: rgba(18, 163, 124, 0.3) !important;
+  box-shadow: 0 18px 38px rgba(35, 80, 55, 0.12) !important;
+}
+
+.work-card h3 {
+  color: var(--text) !important;
+}
+
+.card-desc {
+  color: var(--muted) !important;
+}
+
+.card-count,
+.card-arrow {
+  color: #8b9e93 !important;
+}
+
+.card-index {
+  color: rgba(18, 163, 124, 0.07) !important;
+}

@@ -1,0 +1,130 @@
+.history-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 3rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.55rem;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.history-row:hover {
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.history-date {
+  width: 62px;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-soft);
+  font-size: 0.62rem;
+}
+
+.history-date small,
+.history-room small {
+  color: var(--muted);
+  font-size: 0.54rem;
+}
+
+.history-room {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.room-tag {
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.13rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+}
+
+.history-correct {
+  width: 90px;
+  color: var(--text-soft);
+  font-size: 0.64rem;
+}
+
+.history-correct small {
+  color: var(--muted);
+  font-size: 0.55rem;
+}
+
+.history-rank {
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.history-rank b {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.history-rank.rank-1 b {
+  color: var(--gold-bright);
+}
+
+.history-rank.rank-2 b,
+.history-rank.rank-3 b {
+  color: var(--gold);
+}
+
+.history-rank small {
+  color: var(--muted);
+  font-size: 0.5rem;
+}
+
+.history-score {
+  width: 72px;
+  text-align: right;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.history-score small {
+  color: var(--muted);
+  font-size: 0.55rem;
+}
+
+@media (max-width: 640px) {
+  .history-row {
+    gap: 0.5rem;
+  }
+  .history-date,
+  .history-correct {
+    display: none;
+  }
+  .history-score {
+    width: 52px;
+  }
+}

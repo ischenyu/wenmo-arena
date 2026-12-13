@@ -1,0 +1,122 @@
+.hero-title {
+  color: var(--text) !important;
+  letter-spacing: -0.035em !important;
+}
+
+.hero-title .accent {
+  background: linear-gradient(100deg, #35cfa2, #0b9474 66%, #087f63) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  padding-left: 0.08em !important;
+}
+
+.hero-title .accent::after {
+  display: none !important;
+}
+
+.hero-lead {
+  color: var(--text-soft) !important;
+}
+
+.hero-meta b {
+  color: #0b9474 !important;
+  font-weight: 800 !important;
+}
+
+.hero-meta span {
+  color: var(--muted) !important;
+}
+
+.hero-meta i {
+  background: rgba(26, 67, 47, 0.12) !important;
+}
+
+.join-card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(255, 196, 158, 0.16), transparent 44%),
+    rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(26, 67, 47, 0.08) !important;
+}
+
+.code-input {
+  background: #f7fbf8 !important;
+  border-color: rgba(18, 163, 124, 0.16) !important;
+}
+
+.question-teaser {
+  background: #f4fbf7 !important;
+  border-color: rgba(18, 163, 124, 0.12) !important;
+}
+
+.teaser-label {
+  color: #0f9d79 !important;
+}
+
+.question-teaser p {
+  color: #365544 !important;
+}
+
+.hero-verse {
+  color: #95a89e !important;
+}
+
+.hero-verse i {
+  background: #c5d8cd !important;
+}
+
+.room-row {
+  background: rgba(255, 255, 255, 0.6) !important;
+  border-color: rgba(26, 67, 47, 0.06) !important;
+}
+
+.room-row:hover {
+  background: #f2fbf6 !important;
+  border-color: rgba(18, 163, 124, 0.18) !important;
+}
+
+.room-code {
+  background: #f2fbf6 !important;
+  border-color: rgba(18, 163, 124, 0.18) !important;
+}
+
+.playing-chip {
+  background: #f0f8f3 !important;
+  color: #5d8472 !important;
+}
+
+.rooms-empty {
+  background: transparent !important;
+}
+
+.head-actions .icon-btn:hover {
+  background: #effaf5 !important;
+}
+
+.section-head h2 {
+  color: var(--text);
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.more-link {
+  color: #0f9d79 !important;
+}
+
+.home-foot {
+  color: #91a39a !important;
+}
+
+.home-foot p {
+  color: #85a393 !important;
+}
+
+.skeleton-card {
+  background: linear-gradient(
+    100deg,
+    rgba(26, 67, 47, 0.03) 20%,
+    rgba(255, 255, 255, 0.7) 40%,
+    rgba(26, 67, 47, 0.03) 60%
+  ) !important;
+  background-size: 200% 100% !important;
+}

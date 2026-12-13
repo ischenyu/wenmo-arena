@@ -1,0 +1,77 @@
+.admin-nav {
+  background: rgba(255, 255, 255, 0.9) !important;
+}
+
+.admin-tab {
+  color: #748b7e !important;
+}
+
+.admin-tab:hover {
+  background: #f2fbf6 !important;
+}
+
+.admin-tab.active {
+  background: #e8f8f1 !important;
+  color: #087f63 !important;
+}
+
+.tab-mark {
+  background: #ffffff !important;
+}
+
+.stat-card {
+  background: #ffffff !important;
+}
+
+.stat-mark {
+  color: rgba(18, 163, 124, 0.09) !important;
+}
+
+.quick-row {
+  border-bottom-color: rgba(26, 67, 47, 0.07) !important;
+}
+
+.quick-row:hover {
+  background: #f4fcf7 !important;
+}
+
+.schema-panel li,
+.schema-panel p {
+  color: #7b9184 !important;
+}
+
+.schema-panel li b {
+  color: #365443 !important;
+}
+
+.data-head {
+  background: #f7fbf8 !important;
+  color: #80978a !important;
+}
+
+.data-row {
+  border-bottom-color: rgba(26, 67, 47, 0.06) !important;
+}
+
+.data-row:hover {
+  background: #f8fcf9 !important;
+}
+
+.mode-switch {
+  background: #f4f9f6 !important;
+}
+
+.mode-switch button.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #20bd95, #0b9474) !important;
+}
+
+.user-initial {
+  background: linear-gradient(145deg, #d8f5e9, #eef7f2) !important;
+  color: #087f63 !important;
+}
+
+.answer-tag {
+  background: #eafaf2 !important;
+  color: #087f63 !important;
+}

@@ -30,6 +30,8 @@ type Config struct {
 	AllowedOrigins    []string
 	TrustedProxies    []string
 	WebDist           string
+	ServeWeb          bool
+	FrontendBuildID   string
 	GameMinPlayers    int
 	GameMaxPlayers    int
 	DefaultRounds     int
@@ -79,6 +81,8 @@ func Load() (*Config, error) {
 		AllowedOrigins:    envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
 		TrustedProxies:    envList("TRUSTED_PROXIES", nil),
 		WebDist:           env("WEB_DIST", ""),
+		ServeWeb:          envBool("SERVE_WEB", true),
+		FrontendBuildID:   env("FRONTEND_BUILD_ID", ""),
 		GameMinPlayers:    envInt("GAME_MIN_PLAYERS", 2),
 		GameMaxPlayers:    envInt("GAME_MAX_PLAYERS", 6),
 		DefaultRounds:     envInt("GAME_DEFAULT_ROUNDS", 8),

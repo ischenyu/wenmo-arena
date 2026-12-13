@@ -5,7 +5,7 @@
 | 组件 | 必需 | 说明 |
 | --- | --- | --- |
 | PostgreSQL | ✅ | 已有题库与业务表 |
-| Go 服务 | ✅ | REST + WebSocket + 内嵌前端 |
+| Go 服务 | ✅ | REST + WebSocket（可选内嵌前端） |
 | 浏览器 | ✅ | WebRTC、AudioWorklet |
 | TURN | 可选 | 改善对称 NAT 下的 WebRTC，失败仍可 PCM 中转 |
 | Redis | ❌ | 当前版本不使用 |
@@ -35,6 +35,8 @@
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | 空 | SMTP 账号 |
 | `MAIL_FROM` | 空 | 发件人 |
 | `WEB_DIST` | 空 | 可选：使用外部前端目录；留空则使用二进制内嵌前端 |
+| `SERVE_WEB` | `true` | 设为 `false` 时只提供 API/WS，由 Nginx/CDN 托管前端 |
+| `FRONTEND_BUILD_ID` | 空 | 独立部署时由前端 CI 注入的构建标识 |
 | `UPLOAD_DIR` | `data/uploads` | 头像上传目录，需可写并持久化 |
 | `GAME_MIN_PLAYERS` | 2 | |
 | `GAME_MAX_PLAYERS` | 6 | |

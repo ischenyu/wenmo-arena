@@ -1,0 +1,33 @@
+.filter-bar {
+  background: rgba(255, 255, 255, 0.92) !important;
+}
+
+.search-box input {
+  background: #f8fbf9 !important;
+}
+
+.book-chip {
+  background: rgba(255, 255, 255, 0.7) !important;
+}
+
+.book-chip.active {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #20bd95, #0b9474) !important;
+}
+
+.book-chip.active small {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.question-item {
+  background: #ffffff !important;
+}
+
+.qtype-tag {
+  background: #f3f9f5 !important;
+  color: #708d7d !important;
+}
+
+.no-answer-note {
+  background: #f7fcf9 !important;
+}

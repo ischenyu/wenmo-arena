@@ -1,0 +1,71 @@
+.head-note {
+  background: #ffffff !important;
+}
+
+.podium-stage {
+  color: var(--text);
+}
+
+.podium-card {
+  background: #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+  box-shadow: 0 18px 42px rgba(35, 80, 55, 0.08);
+}
+
+.podium-card.first {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 215, 122, 0.2), transparent 54%), #ffffff !important;
+  border-color: rgba(241, 184, 78, 0.4) !important;
+}
+
+.podium-glow {
+  background: radial-gradient(
+    ellipse at 50% 20%,
+    rgba(255, 205, 112, 0.18),
+    transparent 65%
+  ) !important;
+}
+
+.podium-card strong,
+.my-rank > strong {
+  color: var(--text) !important;
+}
+
+.my-rank {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(112, 219, 180, 0.1), transparent 60%), #ffffff !important;
+}
+
+.table-head {
+  background: #f7fbf8 !important;
+  color: #80978a !important;
+}
+
+.table-row {
+  border-bottom-color: rgba(26, 67, 47, 0.06) !important;
+}
+
+.table-row:hover {
+  background: #f6fcf8 !important;
+}
+
+.table-row.self {
+  background: #edfaf4 !important;
+}
+
+.cell-user b,
+.rank-notes h3 {
+  color: var(--text) !important;
+}
+
+.rank-notes {
+  background: #ffffff !important;
+}
+
+.rank-foot {
+  color: #8a9e93 !important;
+}
+
+.rank-foot span:last-child {
+  color: #789486 !important;
+}

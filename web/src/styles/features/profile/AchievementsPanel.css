@@ -1,0 +1,66 @@
+.achievements {
+  padding: 1rem;
+}
+
+.side-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.7rem;
+  color: var(--text-soft);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+}
+
+.side-title small {
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.55rem;
+}
+
+.badge-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.badge.locked {
+  opacity: 0.38;
+  filter: grayscale(0.6);
+}
+
+.badge-mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid rgba(18, 163, 124, 0.22);
+  background: rgba(18, 163, 124, 0.07);
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+}
+
+.badge strong {
+  display: block;
+  color: var(--text-soft);
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+
+.badge small {
+  color: var(--muted);
+  font-size: 0.52rem;
+}

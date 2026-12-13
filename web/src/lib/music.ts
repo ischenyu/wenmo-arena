@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { assetURL } from '@/config/server'
 
 export type MusicTrack = 'lobby' | 'game'
 
@@ -31,7 +32,7 @@ function ensureAudio() {
 }
 
 function sourceFor(track: MusicTrack) {
-  return track === 'game' ? '/audio/game.wav' : '/audio/lobby.wav'
+  return assetURL(track === 'game' ? '/audio/game.wav' : '/audio/lobby.wav')
 }
 
 export function setTrack(track: MusicTrack) {

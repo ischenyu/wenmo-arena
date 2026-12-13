@@ -1,0 +1,221 @@
+.room-bar {
+  border-bottom-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.room-title-line h1 {
+  color: var(--text) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.room-code-btn {
+  color: #0f9d79 !important;
+}
+
+.waiting-main {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.seat-card {
+  background: #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.seat-card.self {
+  background: #f0fbf5 !important;
+  border-color: rgba(18, 163, 124, 0.28) !important;
+}
+
+.seat-card.ready {
+  border-color: rgba(18, 163, 124, 0.2) !important;
+}
+
+.seat-card.empty-seat {
+  background: rgba(255, 255, 255, 0.45) !important;
+  border-style: dashed !important;
+}
+
+.seat-index,
+.seat-user,
+.seat-state,
+.empty-seat span,
+.empty-seat small {
+  color: #8b9e93 !important;
+}
+
+.seat-card strong {
+  color: var(--text) !important;
+}
+
+.info-card {
+  background: #f8fcf9 !important;
+  border-color: rgba(26, 67, 47, 0.08) !important;
+}
+
+.info-card b {
+  color: #0b9474 !important;
+}
+
+.waiting-tip {
+  background: #f7fcf9 !important;
+  border-color: rgba(18, 163, 124, 0.16) !important;
+}
+
+.tip-mark {
+  background: #e8f8f1 !important;
+  color: #0f9d79 !important;
+}
+
+.chat-panel {
+  background: #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.chat-msg p {
+  background: #f3f8f5 !important;
+  color: #385546 !important;
+}
+
+.chat-msg.self p {
+  background: #e8f8f1 !important;
+  color: #1f4d3a !important;
+}
+
+.system-text {
+  background: #f4f9f6 !important;
+  color: #8a9e93 !important;
+}
+
+.chat-empty {
+  color: #9aaba2 !important;
+}
+
+.chat-form input {
+  background: #f8fbf9 !important;
+}
+
+.send-btn {
+  background: #e9f9f2 !important;
+  color: #0f9d79 !important;
+  border-color: #ccebdd !important;
+}
+
+.score-side,
+.play-side {
+  color: var(--text);
+}
+
+.score-side {
+  background: #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+}
+
+.score-row.self {
+  background: #edfaf4 !important;
+}
+
+.score-row.answered {
+  background: #f7fcfa !important;
+}
+
+.score-info span,
+.reveal-player .rp-name {
+  color: #3b5848 !important;
+}
+
+.score-info small,
+.round-count {
+  color: #8b9e93 !important;
+}
+
+.question-card {
+  background:
+    radial-gradient(circle at 100% 0%, rgba(98, 214, 172, 0.08), transparent 38%), #ffffff !important;
+  border-color: rgba(26, 67, 47, 0.09) !important;
+  box-shadow: 0 22px 55px rgba(35, 80, 55, 0.1) !important;
+}
+
+.q-text {
+  color: #1f3327 !important;
+  font-family: var(--font-body) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em !important;
+}
+
+.option {
+  background: #fbfdfb !important;
+  border-color: rgba(26, 67, 47, 0.12) !important;
+  color: #334f40 !important;
+}
+
+.option:not(:disabled):hover {
+  background: #f1fbf6 !important;
+  border-color: rgba(18, 163, 124, 0.42) !important;
+}
+
+.option.selected {
+  background: #eaf9f2 !important;
+  border-color: rgba(18, 163, 124, 0.55) !important;
+}
+
+.option.correct {
+  background: #eafaf2 !important;
+  border-color: rgba(18, 163, 124, 0.55) !important;
+  color: #165c44 !important;
+}
+
+.option.wrong {
+  background: #fff1ed !important;
+  border-color: rgba(226, 107, 91, 0.5) !important;
+  color: #9c3d2b !important;
+}
+
+.option-key {
+  background: #f2f8f4 !important;
+  border-color: rgba(26, 67, 47, 0.1) !important;
+  color: #0f9d79 !important;
+}
+
+.timer-inner {
+  background: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(36, 78, 55, 0.08);
+}
+
+.timer-inner b {
+  color: #0b9474 !important;
+}
+
+.answer-input-wrap input,
+.input-reveal,
+.explanation {
+  background: #f8fbf9 !important;
+  border-color: rgba(26, 67, 47, 0.1) !important;
+}
+
+.waiting-answer {
+  background: #f7fcf9 !important;
+  border-color: rgba(18, 163, 124, 0.18) !important;
+  color: #527362 !important;
+}
+
+.explanation p {
+  color: #4c6759 !important;
+}
+
+.reveal-player {
+  background: #f8fbf9 !important;
+}
+
+.reveal-player.correct {
+  background: #eefaf4 !important;
+}
+
+.room-error {
+  background: #ffffff !important;
+}
+
+.loading-seal {
+  background: linear-gradient(145deg, #35d0a2, #0b9474) !important;
+  color: #ffffff !important;
+}
