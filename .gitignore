@@ -30,6 +30,6 @@ web/tsconfig.tsbuildinfo
 *.log
 tmp/
 data/uploads/
-data/*.xdb
-data/.ip2region-*.tmp
+cmd/server/data
+__debug*
 backup/

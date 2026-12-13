@@ -12,6 +12,7 @@
 }
 
 .public-back a {
+  margin-top: 50px;
   color: var(--muted);
 }
 
@@ -42,7 +43,7 @@
   overflow: hidden;
   background:
     radial-gradient(circle at 82% -10%, rgba(18, 163, 124, 0.15), transparent 44%),
-    linear-gradient(145deg, rgba(30, 47, 60, 0.84), rgba(12, 19, 29, 0.94));
+    linear-gradient(145deg, rgba(37, 158, 148, 0.84), rgba(156, 236, 125, 0.94));
 }
 
 .hero-mark {
