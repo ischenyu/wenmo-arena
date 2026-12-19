@@ -24,3 +24,51 @@ export interface SecurityEvent {
   ip: string
   createdAt: string
 }
+
+export interface ActivityEvent {
+  id: number
+  userId?: number
+  eventType: string
+  mode?: string
+  subject?: string
+  questionId?: number
+  correct?: boolean
+  points: number
+  detail?: Record<string, unknown>
+  ip?: string
+  createdAt: string
+}
+
+export interface ActivityOverview {
+  totalEvents: number
+  todayEvents: number
+  activeUsers: number
+  totalAnswers: number
+  correctAnswers: number
+  totalPoints: number
+  eventsByType: Record<string, number>
+  eventsByMode: Record<string, number>
+}
+
+export interface PlayerActivitySummary {
+  userId: number
+  username: string
+  nickname: string
+  avatar: string
+  isGuest: boolean
+  events: number
+  practiceAnswers: number
+  faceAnswers: number
+  roomAnswers: number
+  correct: number
+  wrong: number
+  points: number
+  lastEvent: string
+  lastActiveAt?: string
+}
+
+export interface PlayerActivityDetail {
+  summary: PlayerActivitySummary
+  eventCounts: Record<string, number>
+  timeline: ActivityEvent[]
+}

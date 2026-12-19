@@ -2,18 +2,37 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
-import type { AdminStats, Page, Question, Subject, User, Work } from '@/types'
+import type {
+  ActivityOverview,
+  AdminStats,
+  Page,
+  PlayerActivityDetail,
+  PlayerActivitySummary,
+  Question,
+  Subject,
+  User,
+  Work,
+} from '@/types'
 
 export function useAdmin() {
   const auth = useAuthStore()
   const ui = useUIStore()
 
-  type Tab = 'overview' | 'works' | 'questions' | 'users'
+  type Tab = 'overview' | 'works' | 'questions' | 'users' | 'analytics'
   const tab = ref<Tab>('overview')
   const stats = ref<AdminStats>({ users: 0, works: 0, questions: 0, matches: 0, activeToday: 0 })
   const qtypes = ref<string[]>([])
   const subjects = ref<Subject[]>([])
   const allWorks = ref<Work[]>([])
+  const analyticsOverview = ref<ActivityOverview>({
+    totalEvents: 0, todayEvents: 0, activeUsers: 0, totalAnswers: 0,
+    correctAnswers: 0, totalPoints: 0, eventsByType: {}, eventsByMode: {},
+  })
+  const analyticsPage = ref<Page<PlayerActivitySummary>>({ items: [], total: 0, page: 1, pageSize: 15 })
+  const analyticsLoading = ref(false)
+  const analyticsSearch = ref('')
+  const analyticsDetail = ref<PlayerActivityDetail | null>(null)
+  const analyticsDetailOpen = ref(false)
 
   const worksPage = ref<Page<Work>>({ items: [], total: 0, page: 1, pageSize: 10 })
   const worksLoading = ref(false)
@@ -91,6 +110,7 @@ export function useAdmin() {
     { key: 'works' as Tab, label: '作品管理' },
     { key: 'questions' as Tab, label: '题目管理' },
     { key: 'users' as Tab, label: '用户管理' },
+    { key: 'analytics' as Tab, label: '行为统计' },
   ]
 
   const tabTitle = computed(() => tabs.find((t) => t.key === tab.value)?.label || '')
@@ -216,6 +236,41 @@ export function useAdmin() {
     if (next === 'works' && !worksPage.value.items.length) void loadWorks()
     if (next === 'questions' && !questionsPage.value.items.length) void loadQuestions()
     if (next === 'users' && !usersPage.value.items.length) void loadUsers()
+    if (next === 'analytics' && !analyticsPage.value.items.length) void loadAnalytics(1)
+  }
+
+  async function loadAnalytics(page = analyticsPage.value.page) {
+    analyticsLoading.value = true
+    try {
+      const [overview, players] = await Promise.all([
+        api.analyticsOverview(),
+        api.analyticsPlayers({
+          page,
+          pageSize: analyticsPage.value.pageSize,
+          search: analyticsSearch.value.trim(),
+        }),
+      ])
+      analyticsOverview.value = overview
+      analyticsPage.value = players
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '行为统计加载失败')
+    } finally {
+      analyticsLoading.value = false
+    }
+  }
+
+  async function openAnalyticsPlayer(id: number) {
+    try {
+      analyticsDetail.value = await api.analyticsPlayer(id, 200)
+      analyticsDetailOpen.value = true
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '玩家行为加载失败')
+    }
+  }
+
+  function closeAnalyticsDetail() {
+    analyticsDetailOpen.value = false
+    analyticsDetail.value = null
   }
 
   function onWorkSubjectChange() {
@@ -437,6 +492,12 @@ export function useAdmin() {
     workSaving,
     workForm,
     workLevels,
+    analyticsOverview,
+    analyticsPage,
+    analyticsLoading,
+    analyticsSearch,
+    analyticsDetail,
+    analyticsDetailOpen,
     questionModal,
     questionEditing,
     questionSaving,
@@ -462,6 +523,9 @@ export function useAdmin() {
     onWorkSubjectChange,
     onWorkLevelChange,
     saveWork,
+    loadAnalytics,
+    openAnalyticsPlayer,
+    closeAnalyticsDetail,
     openQuestionFromOverview,
     openQuestionModal,
     saveQuestion,

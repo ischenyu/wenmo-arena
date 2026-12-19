@@ -1,25 +1,24 @@
-// Package practice owns solo practice sessions.
+// Package practice exposes the REST compatibility layer for solo practice.
 package practice
 
 import (
-	"context"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"wenmo-arena/internal/gameplay"
 	"wenmo-arena/internal/httpx"
-	"wenmo-arena/internal/models"
-	"wenmo-arena/internal/modes"
-	"wenmo-arena/internal/quiz"
-	"wenmo-arena/internal/store"
 )
 
 type Handler struct {
 	deps *httpx.Deps
+	svc  *gameplay.Service
 }
 
-func New(deps *httpx.Deps) *Handler { return &Handler{deps: deps} }
+func New(deps *httpx.Deps) *Handler {
+	return &Handler{deps: deps, svc: gameplay.New(deps.Store, deps.Auth, deps.Config)}
+}
 
 func (h *Handler) Register(api *gin.RouterGroup) {
 	group := api.Group("/practice", h.deps.RequireAuth())
@@ -29,79 +28,29 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 }
 
 func (h *Handler) start(c *gin.Context) {
-	u := httpx.CurrentUser(c)
-	var req modes.FilterRequest
+	var req gameplay.ModeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Abort(c, http.StatusBadRequest, "参数格式不正确")
 		return
 	}
-	if req.Rounds <= 0 {
-		req.Rounds = 10
-	}
-	if req.Rounds > 30 {
-		req.Rounds = 30
-	}
-	questions, err := h.deps.Store.PickQuestions(c.Request.Context(), req.Filter(req.Rounds))
+	data, err := h.svc.StartPractice(c.Request.Context(), httpx.CurrentUser(c), req, c.ClientIP())
 	if err != nil {
-		httpx.StoreError(c, err)
+		writeGameError(c, err)
 		return
 	}
-	if len(questions) == 0 {
-		httpx.Abort(c, http.StatusBadRequest, "这个范围里暂时没有题目，换个条件试试")
-		return
-	}
-	ids := make([]int64, 0, len(questions))
-	views := make([]gin.H, 0, len(questions))
-	for _, q := range questions {
-		ids = append(ids, q.ID)
-		views = append(views, modes.QuestionMap(q))
-	}
-	session, err := h.deps.Store.CreatePractice(c.Request.Context(), u.ID, ids)
-	if err != nil {
-		httpx.StoreError(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, gin.H{
-		"sessionId": session.ID, "questions": views, "total": len(views), "startedAt": session.StartedAt,
-	})
+	c.JSON(http.StatusCreated, data)
 }
 
 func (h *Handler) get(c *gin.Context) {
-	u := httpx.CurrentUser(c)
-	session, err := h.deps.Store.GetPractice(c.Request.Context(), c.Param("id"), u.ID)
+	data, err := h.svc.GetPractice(c.Request.Context(), httpx.CurrentUser(c), c.Param("id"), c.ClientIP())
 	if err != nil {
-		httpx.StoreError(c, err)
+		writeGameError(c, err)
 		return
 	}
-	qs, err := h.deps.Store.QuestionsByIDs(c.Request.Context(), session.QuestionIDs)
-	if err != nil {
-		httpx.StoreError(c, err)
-		return
-	}
-	views := make([]gin.H, 0, len(session.QuestionIDs))
-	for _, id := range session.QuestionIDs {
-		if q, ok := qs[id]; ok {
-			views = append(views, modes.QuestionMap(q))
-		}
-	}
-	answered := make([]models.PracticeAnswer, 0, len(session.Answers))
-	for _, answer := range session.Answers {
-		answered = append(answered, answer)
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"sessionId": session.ID, "questions": views, "answered": answered,
-		"score": session.Score, "correctCount": session.CorrectCount,
-		"total": len(views), "finishedAt": session.FinishedAt,
-	})
+	c.JSON(http.StatusOK, data)
 }
 
 func (h *Handler) answer(c *gin.Context) {
-	u := httpx.CurrentUser(c)
-	session, err := h.deps.Store.GetPractice(c.Request.Context(), c.Param("id"), u.ID)
-	if err != nil {
-		httpx.StoreError(c, err)
-		return
-	}
 	var req struct {
 		QuestionID int64  `json:"questionId"`
 		Index      *int   `json:"index"`
@@ -111,71 +60,18 @@ func (h *Handler) answer(c *gin.Context) {
 		httpx.Abort(c, http.StatusBadRequest, "答案格式不正确")
 		return
 	}
-	if session.FinishedAt != nil {
-		httpx.Abort(c, http.StatusConflict, "这组练习已经完成")
-		return
-	}
-	key := store.PracticeAnswerKey(req.QuestionID)
-	if _, exists := session.Answers[key]; exists {
-		httpx.Abort(c, http.StatusConflict, "这道题已经答过了")
-		return
-	}
-	qs, err := h.deps.Store.QuestionsByIDs(c.Request.Context(), session.QuestionIDs)
+	data, err := h.svc.AnswerPractice(c.Request.Context(), httpx.CurrentUser(c), c.Param("id"), req, c.ClientIP())
 	if err != nil {
-		httpx.StoreError(c, err)
+		writeGameError(c, err)
 		return
 	}
-	q, ok := qs[req.QuestionID]
-	if !ok {
-		httpx.Abort(c, http.StatusNotFound, "题目不存在")
+	c.JSON(http.StatusOK, data)
+}
+
+func writeGameError(c *gin.Context, err error) {
+	if re, ok := err.(*gameplay.RequestError); ok {
+		httpx.Abort(c, re.Status, re.Msg)
 		return
 	}
-	correct, correctIndex, correctText, selectedText, msg := modes.Answer(q, req.Index, req.Text)
-	if msg != "" {
-		httpx.Abort(c, http.StatusBadRequest, msg)
-		return
-	}
-	points := 0
-	if correct {
-		points = quiz.BasePoints(q.Difficulty)
-	}
-	newAnswers := make(map[string]models.PracticeAnswer, len(session.Answers)+1)
-	for k, v := range session.Answers {
-		newAnswers[k] = v
-	}
-	newAnswers[key] = models.PracticeAnswer{
-		QuestionID: q.ID, Index: req.Index, Text: selectedText, Correct: correct, Points: points,
-	}
-	score := session.Score + points
-	correctCount := session.CorrectCount
-	if correct {
-		correctCount++
-	}
-	finished := len(newAnswers) >= len(session.QuestionIDs)
-	okSaved, err := h.deps.Store.SavePracticeAnswer(c.Request.Context(), session.ID, u.ID, key, newAnswers, score, correctCount, finished)
-	if err != nil {
-		httpx.StoreError(c, err)
-		return
-	}
-	if !okSaved {
-		httpx.Abort(c, http.StatusConflict, "这道题已经答过了")
-		return
-	}
-	if !u.IsGuest {
-		_ = h.deps.Store.AddUserScore(c.Request.Context(), u.ID, points)
-	}
-	if finished && u.IsGuest {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = h.deps.Store.DeletePractice(ctx, session.ID)
-		}()
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"correct": correct, "correctIndex": correctIndex, "correctText": correctText,
-		"selectedText": selectedText, "points": points, "score": score,
-		"correctCount": correctCount, "answered": len(newAnswers),
-		"total": len(session.QuestionIDs), "finished": finished,
-		"explanation": q.Explanation,
-	})
+	httpx.StoreError(c, err)
 }

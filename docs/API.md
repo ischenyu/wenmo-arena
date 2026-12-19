@@ -616,3 +616,31 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 - 语音帧：70 帧 / 秒 / 连接，超限丢弃
 
 多实例部署时应把进程内限流替换为 Redis 实现。
+
+## 8. 极限模式
+
+练习、面对面和房间均支持 `mode=extreme` + `durationMinutes`（1-10 分钟）：
+
+- `POST /api/practice` / `POST /api/face-to-face` / `POST /api/face-to-face/local`：
+  `mode=extreme` 时忽略固定题量，返回 `durationSeconds`、`endsAt`，练习返回首题。
+- 练习极限模式答案响应含 `nextQuestion`，由服务端动态追加；超时返回 `finished=true, timeUp=true`。
+- 面对面极限模式由 `MutateFaceMatch` 事务内动态抽题；`GET` 时若已超时会自动结算。
+- 房间通过 `RoomConfigInput.mode=extreme` + `durationMinutes` 开启，`GameView` 含
+  `mode/durationSeconds/endsAt/timeLeftMs`；总时长到期后自动结算。
+- 比分、答题事件仍写入原有练习/面对面/对局表，且额外写入 `activity_events`。
+
+## 9. 玩家行为统计（管理员）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/analytics/overview` | 行为总数、今日、活跃玩家、作答/正确/积分、按类型/模式分布 |
+| GET | `/api/admin/analytics/players?page=&pageSize=&search=` | 每个玩家的行为聚合 |
+| GET | `/api/admin/analytics/players/:id?limit=` | 单个玩家聚合 + 最近行为时间线 |
+
+行为事件包括账号、练习、面对面、房间的开始、作答、准备、聊天、离开等。
+接口仅管理员可访问。
+
+## 10. Prometheus `/metrics`
+
+需要 `METRICS_API_KEY`，请求头 `X-API-Key` 或 `Authorization: Bearer`。错误 Key 返回 401；
+未配置 Key 时端点不注册。指标与 Grafana 查询示例见 [PROMETHEUS.md](PROMETHEUS.md)。

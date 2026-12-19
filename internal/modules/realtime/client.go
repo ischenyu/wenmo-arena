@@ -27,6 +27,7 @@ type Client struct {
 	hub  *Hub
 	conn *websocket.Conn
 	user models.User
+	ip   string
 
 	send      chan outbound
 	done      chan struct{}
@@ -59,11 +60,12 @@ func (w *windowCounter) allow(max int, window time.Duration) bool {
 	return true
 }
 
-func newClient(hub *Hub, conn *websocket.Conn, user models.User) *Client {
+func newClient(hub *Hub, conn *websocket.Conn, user models.User, ip string) *Client {
 	return &Client{
 		hub:  hub,
 		conn: conn,
 		user: user,
+		ip:   ip,
 		send: make(chan outbound, 256),
 		done: make(chan struct{}),
 	}

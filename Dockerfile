@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24-alpine
-ARG GO_VERSION=1.25-alpine
+ARG GO_VERSION=1.26-alpine
 
 FROM node:${NODE_VERSION} AS web
 WORKDIR /src/web

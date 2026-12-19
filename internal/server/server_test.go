@@ -76,6 +76,27 @@ func TestEmbeddedSPAIsServed(t *testing.T) {
 	}
 }
 
+func TestMetricsRequiresAPIKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := &config.Config{
+		Env: "test", UploadDir: t.TempDir(), ServeWeb: false, MetricsAPIKey: "secret-key",
+		AllowedOrigins: []string{"http://localhost"}, MaxUploadBytes: 1 << 20,
+	}
+	s := New(cfg, nil, auth.New("01234567890123456789012345678901", 0, 0), fakeHub{}, nil)
+	rec := httptest.NewRecorder()
+	s.router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("/metrics without key = %d", rec.Code)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("X-API-Key", "secret-key")
+	rec = httptest.NewRecorder()
+	s.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "wenmo_ws_online") {
+		t.Fatalf("/metrics with key = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestSPADisabledReturnsJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg := &config.Config{

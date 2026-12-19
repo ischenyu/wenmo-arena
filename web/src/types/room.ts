@@ -2,6 +2,8 @@ export interface RoomConfig {
   maxPlayers: number
   rounds: number
   secondsPerQuestion: number
+  mode?: string
+  durationMinutes?: number
   subject: string
   maxLevel: number
   workIds: number[]
@@ -86,6 +88,10 @@ export interface GameView {
   answeredIds: number[]
   scores: PlayerView[]
   secondsPerQuestion: number
+  mode?: string
+  durationSeconds?: number
+  endsAt?: number
+  timeLeftMs?: number
 }
 
 export interface RoomView {

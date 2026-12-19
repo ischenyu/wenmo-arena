@@ -14,7 +14,9 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/config"
+	"wenmo-arena/internal/gameplay"
 	"wenmo-arena/internal/iploc"
+	"wenmo-arena/internal/metrics"
 	"wenmo-arena/internal/store"
 )
 
@@ -26,10 +28,12 @@ var upgrader = websocket.Upgrader{
 }
 
 type Hub struct {
-	cfg   *config.Config
-	store *store.Store
-	auth  *auth.Service
-	geo   *iploc.Service
+	cfg     *config.Config
+	store   *store.Store
+	auth    *auth.Service
+	geo     *iploc.Service
+	modes   *gameplay.Service
+	metrics *metrics.Metrics
 
 	upgrader websocket.Upgrader
 
@@ -47,6 +51,7 @@ func NewHub(cfg *config.Config, st *store.Store, authSvc *auth.Service, geo *ipl
 		store:    st,
 		auth:     authSvc,
 		geo:      geo,
+		modes:    gameplay.New(st, authSvc, cfg),
 		clients:  make(map[int64]*Client),
 		rooms:    make(map[string]*Room),
 		userRoom: make(map[int64]string),
@@ -55,6 +60,8 @@ func NewHub(cfg *config.Config, st *store.Store, authSvc *auth.Service, geo *ipl
 	h.upgrader.CheckOrigin = h.originAllowed
 	return h
 }
+
+func (h *Hub) SetMetrics(m *metrics.Metrics) { h.metrics = m }
 
 func (h *Hub) StartBackground(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
@@ -149,7 +156,7 @@ func (h *Hub) HandleWebSocket(c *gin.Context) {
 		log.Printf("websocket upgrade: %v", err)
 		return
 	}
-	client := newClient(h, conn, user)
+	client := newClient(h, conn, user, c.ClientIP())
 	h.register(client)
 	go client.WritePump()
 	client.ReadPump()
@@ -216,6 +223,9 @@ func (h *Hub) broadcastOnline() {
 }
 
 func (h *Hub) handleMessage(c *Client, env *Envelope) {
+	if h.metrics != nil {
+		h.metrics.WSMessage(env.Type)
+	}
 	switch env.Type {
 	case TypePing:
 		c.SendJSON(TypePong, PongPayload{ClientTS: env.TS, ServerTS: nowMS(), Online: h.OnlineCount()})
@@ -259,6 +269,11 @@ func (h *Hub) handleMessage(c *Client, env *Envelope) {
 		}
 	case TypeSync:
 		h.sync(c)
+	case TypeModeRequest:
+		var req ModeRequestPayload
+		if decodePayload(env, &req, c) {
+			h.handleModeRequest(c, req)
+		}
 	case TypeVoiceJoin:
 		h.voiceJoin(c)
 	case TypeVoiceLeave:
@@ -366,6 +381,7 @@ func (h *Hub) createRoom(c *Client, req createRoomRequest) {
 	c.setRoomCode(code)
 	room.broadcastState()
 	room.broadcastSystem("房间创建好了，等朋友进来吧")
+	h.recordActivity(c, "room_create", cfg.Subject, cfg.Mode, nil)
 	h.sendRoomList(c)
 	h.broadcastRoomList()
 }
@@ -410,12 +426,23 @@ func (h *Hub) normalizeConfig(req createRoomRequest) (RoomConfig, error) {
 	if subject == "" {
 		subject = "chinese"
 	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		mode = "standard"
+	}
+	if mode != "standard" && mode != "extreme" {
+		return RoomConfig{}, errString("房间模式只能是 standard 或 extreme")
+	}
+	if mode == "extreme" && (req.DurationMinutes < 1 || req.DurationMinutes > 10) {
+		return RoomConfig{}, errString("极限模式时长需为 1-10 分钟")
+	}
 	if req.MaxLevel < 0 {
 		req.MaxLevel = 0
 	}
 	return RoomConfig{
 		MaxPlayers: req.MaxPlayers, Rounds: req.Rounds,
-		SecondsPerQuestion: req.SecondsPerQuestion, Subject: subject, MaxLevel: req.MaxLevel,
+		SecondsPerQuestion: req.SecondsPerQuestion, Mode: mode, DurationMinutes: req.DurationMinutes,
+		Subject: subject, MaxLevel: req.MaxLevel,
 		WorkIDs: workIDs, QTypes: qtypes, Difficulty: difficulty,
 	}, nil
 }
@@ -453,6 +480,7 @@ func (h *Hub) joinRoom(c *Client, code string) {
 	c.setRoomCode(code)
 	room.broadcastState()
 	room.broadcastSystem(c.user.Nickname + " 加入了房间")
+	h.recordActivity(c, "room_join", room.cfg.Subject, room.cfg.Mode, nil)
 	h.sendRoomList(c)
 	h.broadcastRoomList()
 }
@@ -482,6 +510,7 @@ func (h *Hub) quickMatch(c *Client) {
 			c.setRoomCode(target.code)
 			target.broadcastState()
 			target.broadcastSystem(c.user.Nickname + " 加入了房间")
+			h.recordActivity(c, "room_join", target.cfg.Subject, target.cfg.Mode, nil)
 			h.broadcastRoomList()
 			return
 		}
@@ -496,6 +525,7 @@ func (h *Hub) quickMatch(c *Client) {
 	c.setRoomCode(code)
 	room.broadcastState()
 	room.broadcastSystem("匹配成功，房间已创建，等朋友进来吧")
+	h.recordActivity(c, "room_create", cfg.Subject, cfg.Mode, nil)
 	h.broadcastRoomList()
 }
 
@@ -510,6 +540,7 @@ func (h *Hub) leaveRoom(c *Client) {
 		c.sendError("game_running", "对局进行中，暂时无法离开")
 		return
 	}
+	h.recordActivity(c, "room_leave", room.cfg.Subject, room.cfg.Mode, nil)
 	empty := room.removePlayer(c.user.ID)
 	h.mu.Lock()
 	delete(h.userRoom, c.user.ID)
@@ -538,6 +569,7 @@ func (h *Hub) setReady(c *Client, ready bool) {
 		return
 	}
 	room.broadcastState()
+	h.recordActivity(c, "room_ready", room.cfg.Subject, room.cfg.Mode, map[string]any{"ready": ready})
 }
 
 func (h *Hub) updateRoom(c *Client, req createRoomRequest) {
@@ -557,6 +589,7 @@ func (h *Hub) updateRoom(c *Client, req createRoomRequest) {
 	}
 	room.broadcastState()
 	room.broadcastSystem("房主更新了房间设置")
+	h.recordActivity(c, "room_update", cfg.Subject, cfg.Mode, nil)
 }
 
 func (h *Hub) startGame(c *Client) {
@@ -569,6 +602,7 @@ func (h *Hub) startGame(c *Client) {
 		c.sendError("start_failed", err.Error())
 		return
 	}
+	h.recordActivity(c, "room_start", room.cfg.Subject, room.cfg.Mode, nil)
 	h.broadcastRoomList()
 }
 
@@ -582,6 +616,7 @@ func (h *Hub) submitAnswer(c *Client, req answerRequest) {
 		c.sendError("answer_failed", err.Error())
 		return
 	}
+	h.recordActivity(c, "room_answer", room.cfg.Subject, room.cfg.Mode, nil)
 	c.SendJSON(TypeAnswerAck, AnswerAckPayload{Accepted: true, ServerNow: nowMS()})
 }
 
@@ -611,6 +646,7 @@ func (h *Hub) chat(c *Client, content string) {
 		UserID: c.user.ID, Nickname: c.user.Nickname, Avatar: c.user.Avatar,
 		IPLocation: location, IsGuest: c.user.IsGuest, Content: content, Time: nowMS(),
 	})
+	h.recordActivity(c, "room_chat", room.cfg.Subject, room.cfg.Mode, nil)
 }
 
 func (h *Hub) newRoomCode() string {

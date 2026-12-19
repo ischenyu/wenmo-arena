@@ -31,6 +31,12 @@ const {
   workSaving,
   workForm,
   workLevels,
+  analyticsOverview,
+  analyticsPage,
+  analyticsLoading,
+  analyticsSearch,
+  analyticsDetail,
+  analyticsDetailOpen,
   onWorkSubjectChange,
   onWorkLevelChange,
   questionModal,
@@ -50,6 +56,9 @@ const {
   switchTab,
   openWorkModal,
   saveWork,
+  loadAnalytics,
+  openAnalyticsPlayer,
+  closeAnalyticsDetail,
   openQuestionFromOverview,
   openQuestionModal,
   saveQuestion,
@@ -286,7 +295,7 @@ const {
             />
           </template>
 
-          <template v-else>
+          <template v-else-if="tab === 'users'">
             <div class="toolbar panel">
               <input
                 v-model="userSearch"
@@ -358,6 +367,92 @@ const {
               :total="usersPage.total"
               @change="changeUserPage"
             />
+          </template>
+
+          <template v-else-if="tab === 'analytics'">
+            <div class="stat-grid">
+              <div class="stat-card panel">
+                <b>{{ analyticsOverview.totalEvents }}</b>
+                <span>累计行为</span>
+                <small>今日 {{ analyticsOverview.todayEvents }}</small>
+              </div>
+              <div class="stat-card panel">
+                <b>{{ analyticsOverview.activeUsers }}</b>
+                <span>活跃玩家</span>
+                <small>有行为记录</small>
+              </div>
+              <div class="stat-card panel">
+                <b>{{ analyticsOverview.totalAnswers }}</b>
+                <span>累计作答</span>
+                <small>答对 {{ analyticsOverview.correctAnswers }}</small>
+              </div>
+              <div class="stat-card panel">
+                <b>{{ analyticsOverview.totalPoints }}</b>
+                <span>行为积分</span>
+                <small>答题得分合计</small>
+              </div>
+            </div>
+
+            <div class="toolbar panel">
+              <input
+                v-model="analyticsSearch"
+                type="search"
+                placeholder="搜索用户名或昵称…"
+                @keyup.enter="loadAnalytics(1)"
+              />
+              <button type="button" class="btn btn-sm" :disabled="analyticsLoading" @click="loadAnalytics(1)">
+                {{ analyticsLoading ? '读取中…' : '查询' }}
+              </button>
+              <span class="toolbar-note">共 {{ analyticsPage.total }} 位有记录的玩家</span>
+            </div>
+
+            <div class="data-table panel">
+              <div class="data-head analytics-cols">
+                <span>玩家</span><span>行为数</span><span>练习</span><span>面对面</span
+                ><span>房间</span><span>答对 / 答错</span><span>积分</span><span>最近动作</span>
+              </div>
+              <div v-if="analyticsLoading" class="table-loading">
+                <span class="spinner" /> 读取中…
+              </div>
+              <button
+                v-for="item in analyticsPage.items"
+                :key="item.userId"
+                type="button"
+                class="data-row analytics-cols analytics-row"
+                @click="openAnalyticsPlayer(item.userId)"
+              >
+                <div class="user-cell">
+                  <span class="user-initial">{{ item.nickname.slice(0, 1) }}</span>
+                  <div>
+                    <strong>{{ item.nickname }} <em v-if="item.isGuest">（访客）</em></strong>
+                    <small>@{{ item.username }}</small>
+                  </div>
+                </div>
+                <span>{{ item.events }}</span>
+                <span>{{ item.practiceAnswers }}</span>
+                <span>{{ item.faceAnswers }}</span>
+                <span>{{ item.roomAnswers }}</span>
+                <span>{{ item.correct }} / {{ item.wrong }}</span>
+                <span class="gold">{{ item.points }}</span>
+                <span class="muted">{{ item.lastEvent }}</span>
+              </button>
+              <div v-if="!analyticsLoading && !analyticsPage.items.length" class="table-empty">
+                暂无行为记录
+              </div>
+            </div>
+            <div class="detail-pager">
+              <button type="button" :disabled="analyticsPage.page <= 1" @click="loadAnalytics(analyticsPage.page - 1)">
+                ← 上一页
+              </button>
+              <span>第 {{ analyticsPage.page }} / {{ Math.max(1, Math.ceil(analyticsPage.total / analyticsPage.pageSize)) }} 页</span>
+              <button
+                type="button"
+                :disabled="analyticsPage.page * analyticsPage.pageSize >= analyticsPage.total"
+                @click="loadAnalytics(analyticsPage.page + 1)"
+              >
+                下一页 →
+              </button>
+            </div>
           </template>
         </main>
       </div>
@@ -537,6 +632,34 @@ const {
         <button type="button" class="btn" :disabled="questionSaving" @click="saveQuestion">
           {{ questionSaving ? '保存中…' : '保存题目' }}
         </button>
+      </template>
+    </BaseModal>
+
+
+    <BaseModal
+      :open="analyticsDetailOpen"
+      :title="analyticsDetail ? `${analyticsDetail.summary.nickname} 的行为记录` : '玩家行为'"
+      width="820px"
+      @close="closeAnalyticsDetail"
+    >
+      <template v-if="analyticsDetail">
+        <div class="analytics-summary">
+          <span>@{{ analyticsDetail.summary.username }}</span>
+          <span>行为 {{ analyticsDetail.summary.events }}</span>
+          <span>答对 {{ analyticsDetail.summary.correct }}</span>
+          <span>积分 {{ analyticsDetail.summary.points }}</span>
+        </div>
+        <div class="analytics-timeline">
+          <div v-for="event in analyticsDetail.timeline" :key="event.id" class="analytics-event">
+            <span class="chip-mini">{{ event.eventType }}</span>
+            <span v-if="event.subject">{{ event.subject }}</span>
+            <span v-if="event.mode">{{ event.mode }}</span>
+            <span v-if="event.correct !== undefined">{{ event.correct ? '正确' : '错误' }}</span>
+            <b v-if="event.points">+{{ event.points }}</b>
+            <small>{{ new Date(event.createdAt).toLocaleString('zh-CN') }}</small>
+          </div>
+          <div v-if="!analyticsDetail.timeline.length" class="table-empty">暂无行为记录</div>
+        </div>
       </template>
     </BaseModal>
 

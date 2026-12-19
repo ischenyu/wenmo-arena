@@ -3,8 +3,10 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import { useUIStore } from '@/stores/ui'
 import { sfx } from '@/lib/sfx'
-import type { ModeQuestion, PracticeAnswerResult, Subject, Work } from '@/types'
+import type { ModeQuestion, PracticeAnswerResult, PracticeStart, Subject, Work } from '@/types'
 import { useAuthStore } from '@/stores/auth'
+import { useSocketStore } from '@/lib/socket'
+import { useAppStore } from '@/stores/app'
 
 export function usePractice() {
   type Phase = 'setup' | 'playing' | 'result'
@@ -12,6 +14,8 @@ export function usePractice() {
   const router = useRouter()
   const ui = useUIStore()
   const auth = useAuthStore()
+  const socket = useSocketStore()
+  const app = useAppStore()
   const works = ref<Work[]>([])
   const qtypes = ref<string[]>([])
   const subjects = ref<Subject[]>([])
@@ -35,8 +39,15 @@ export function usePractice() {
     workId: 0,
     qtype: '',
     difficulty: [] as number[],
+    mode: 'standard' as 'standard' | 'extreme',
+    durationMinutes: 3,
   })
   const roundOptions = [5, 10, 15]
+  const durationOptions = [1, 2, 3, 5, 10]
+  const remainingMs = ref(0)
+  const answeredTotal = ref(0)
+  const endsAt = ref(0)
+  let clockTimer: number | undefined
   const difficultyOptions = [
     { value: 1, label: '简单' },
     { value: 2, label: '中等' },
@@ -55,12 +66,22 @@ export function usePractice() {
     ...qtypes.value.map((type) => ({ value: type, label: type })),
   ])
   const question = computed(() => questions.value[index.value] || null)
-  const progress = computed(() =>
-    questions.value.length ? (index.value / questions.value.length) * 100 : 0,
-  )
-  const accuracy = computed(() =>
-    questions.value.length ? Math.round((correctCount.value / questions.value.length) * 100) : 0,
-  )
+  const answeredCount = computed(() => (config.mode === 'extreme' ? answeredTotal.value : index.value + (result.value ? 1 : 0)))
+  const progress = computed(() => {
+    if (config.mode === 'extreme') {
+      const total = Math.max(1, config.durationMinutes * 60 * 1000)
+      return Math.max(0, Math.min(100, 100 - (remainingMs.value / total) * 100))
+    }
+    return questions.value.length ? (index.value / questions.value.length) * 100 : 0
+  })
+  const accuracy = computed(() => {
+    const total = config.mode === 'extreme' ? answeredCount.value : questions.value.length
+    return total ? Math.round((correctCount.value / total) * 100) : 0
+  })
+  const timerLabel = computed(() => {
+    const total = Math.max(0, Math.ceil(remainingMs.value / 1000))
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  })
   const isCorrect = computed(() => Boolean(result.value?.correct))
   function toggleDifficulty(value: number) {
     const at = config.difficulty.indexOf(value)
@@ -68,28 +89,73 @@ export function usePractice() {
     else config.difficulty.push(value)
   }
 
+  function clearClock() {
+    if (clockTimer) {
+      window.clearInterval(clockTimer)
+      clockTimer = undefined
+    }
+  }
+
+  function startClock(at?: number) {
+    clearClock()
+    if (!at) return
+    endsAt.value = at
+    remainingMs.value = Math.max(0, at - Date.now())
+    clockTimer = window.setInterval(() => {
+      remainingMs.value = Math.max(0, endsAt.value - Date.now())
+      if (remainingMs.value <= 0) {
+        clearClock()
+        finishExtreme()
+      }
+    }, 250)
+  }
+
+  function finishExtreme() {
+    if (phase.value !== 'playing') return
+    if (app.realtimeEnabled && sessionId.value) {
+      void socket.request('practice_get', { sessionId: sessionId.value }).catch(() => undefined)
+    }
+    phase.value = 'result'
+    result.value = null
+    sfx.win()
+    void auth.refresh()
+  }
+
   async function startPractice() {
     if (starting.value) return
     starting.value = true
     try {
       sfx.start()
-      const data = await api.startPractice({
+      const payload = {
         rounds: config.rounds,
         subject: config.subject,
         maxLevel: config.maxLevel,
         workIds: config.workId ? [config.workId] : [],
         qtypes: config.qtype ? [config.qtype] : [],
         difficulty: config.difficulty,
-      })
+        mode: config.mode,
+        durationMinutes: config.durationMinutes,
+      }
+      const data = app.realtimeEnabled
+        ? await socket.request<PracticeStart>('practice_start', payload)
+        : await api.startPractice(payload)
       sessionId.value = data.sessionId
-      questions.value = data.questions
+      questions.value =
+        data.mode === 'extreme' && data.question ? [data.question] : data.questions
       index.value = 0
       score.value = 0
       correctCount.value = 0
+      answeredTotal.value = 0
       selected.value = null
       answerText.value = ''
       result.value = null
       phase.value = 'playing'
+      if (data.mode === 'extreme' && data.endsAt) startClock(data.endsAt)
+      else {
+        endsAt.value = 0
+        remainingMs.value = 0
+        clearClock()
+      }
       await nextTick()
       inputEl.value?.focus()
     } catch (error) {
@@ -111,14 +177,33 @@ export function usePractice() {
     }
     loading.value = true
     try {
-      const data = await api.answerPractice(sessionId.value, {
+      const payload = {
+        sessionId: sessionId.value,
         questionId: question.value.id,
         index: question.value.mode === 'choice' ? selected.value : null,
         text: question.value.mode === 'input' ? answerText.value.trim() : '',
-      })
+      }
+      const data = app.realtimeEnabled
+        ? await socket.request<PracticeAnswerResult>(
+            'practice_answer',
+            payload,
+          )
+        : await api.answerPractice(sessionId.value, payload)
       result.value = data
+      answeredTotal.value = data.answered
       score.value = data.score
       correctCount.value = data.correctCount
+      if (data.nextQuestion) {
+        questions.value.push(data.nextQuestion)
+      }
+      if (data.timeUp) {
+        clearClock()
+        phase.value = 'result'
+        result.value = null
+        sfx.win()
+        void auth.refresh()
+        return
+      }
       if (data.correct) sfx.correct()
       else sfx.wrong()
     } catch (error) {
@@ -131,6 +216,7 @@ export function usePractice() {
   function nextQuestion() {
     if (!result.value) return
     if (result.value.finished) {
+      clearClock()
       phase.value = 'result'
       sfx.win()
       void auth.refresh()
@@ -145,6 +231,7 @@ export function usePractice() {
   }
 
   function restart() {
+    clearClock()
     phase.value = 'setup'
     sessionId.value = ''
     questions.value = []
@@ -152,8 +239,11 @@ export function usePractice() {
     index.value = 0
     score.value = 0
     correctCount.value = 0
+    answeredTotal.value = 0
     selected.value = null
     answerText.value = ''
+    endsAt.value = 0
+    remainingMs.value = 0
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -203,7 +293,10 @@ export function usePractice() {
     }
     await loadFilterData()
   })
-  onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+  onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKeydown)
+    clearClock()
+  })
 
   return {
     router,
@@ -226,6 +319,10 @@ export function usePractice() {
     inputEl,
     config,
     roundOptions,
+    durationOptions,
+    remainingMs,
+    timerLabel,
+    answeredCount,
     difficultyOptions,
     workOptions,
     qtypeOptions,
@@ -233,6 +330,8 @@ export function usePractice() {
     progress,
     accuracy,
     isCorrect,
+    socket,
+    app,
     toggleDifficulty,
     startPractice,
     submitAnswer,

@@ -22,6 +22,9 @@ const {
   inputEl,
   config,
   roundOptions,
+  durationOptions,
+  timerLabel,
+  answeredCount,
   difficultyOptions,
   workOptions,
   qtypeOptions,
@@ -74,6 +77,25 @@ const {
         </div>
         <div class="setup-grid">
           <div class="field">
+            <label>模式</label>
+            <div class="segmented large">
+              <button
+                type="button"
+                :class="{ active: config.mode === 'standard' }"
+                @click="config.mode = 'standard'"
+              >
+                标准
+              </button>
+              <button
+                type="button"
+                :class="{ active: config.mode === 'extreme' }"
+                @click="config.mode = 'extreme'"
+              >
+                极限
+              </button>
+            </div>
+          </div>
+          <div v-if="config.mode === 'standard'" class="field">
             <label>题目数量</label>
             <div class="segmented large">
               <button
@@ -84,6 +106,20 @@ const {
                 @click="config.rounds = n"
               >
                 {{ n }} 题
+              </button>
+            </div>
+          </div>
+          <div v-else class="field">
+            <label>持续时间</label>
+            <div class="segmented large">
+              <button
+                v-for="n in durationOptions"
+                :key="n"
+                type="button"
+                :class="{ active: config.durationMinutes === n }"
+                @click="config.durationMinutes = n"
+              >
+                {{ n }} 分钟
               </button>
             </div>
           </div>
@@ -134,7 +170,8 @@ const {
           <div class="practice-progress">
             <button type="button" class="back-text" @click="restart">← 重新设置</button>
             <div class="progress-line"><i :style="{ width: `${progress}%` }" /></div>
-            <span>第 {{ index + 1 }} / {{ questions.length }} 题</span>
+            <span v-if="config.mode === 'extreme'">极限挑战 · {{ timerLabel }}</span>
+            <span v-else>第 {{ index + 1 }} / {{ questions.length }} 题</span>
             <span class="practice-score">{{ score }} 分</span>
           </div>
 
@@ -271,8 +308,11 @@ const {
         <div class="result-badge">
           {{ accuracy >= 80 ? '太强了' : accuracy >= 60 ? '不错哦' : '再练练' }}
         </div>
-        <h2>这组练习完成啦</h2>
-        <p>共 {{ questions.length }} 题，答对 {{ correctCount }} 题，正确率 {{ accuracy }}%。</p>
+        <h2>{{ config.mode === 'extreme' ? '极限挑战结束啦' : '这组练习完成啦' }}</h2>
+        <p v-if="config.mode === 'extreme'">
+          时限 {{ config.durationMinutes }} 分钟，共答 {{ answeredCount }} 题，答对 {{ correctCount }} 题。
+        </p>
+        <p v-else>共 {{ questions.length }} 题，答对 {{ correctCount }} 题，正确率 {{ accuracy }}%。</p>
         <div class="result-score">{{ score }} <small>分</small></div>
         <div class="result-breakdown">
           <div>
@@ -280,7 +320,7 @@ const {
             ><span>答对</span>
           </div>
           <div>
-            <b>{{ questions.length - correctCount }}</b
+            <b>{{ (config.mode === 'extreme' ? answeredCount : questions.length) - correctCount }}</b
             ><span>答错</span>
           </div>
           <div>

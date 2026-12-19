@@ -53,6 +53,7 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
 | `answer` | `{index?, text}` | 提交答案；选择题传 index，输入题传 text |
 | `chat` | `{content}` | 房间聊天，最多 200 字 |
 | `sync` | `{}` | 同步房间状态 / 房间列表 |
+| `mode_request` | `ModeRequestPayload` | 单人练习/面对面 PK 的题目与答案传输（见 3.2） |
 | `voice_join` | `{}` | 开启语音并加入语音名单 |
 | `voice_leave` | `{}` | 关闭语音 |
 | `voice_mode` | `{mode: "p2p"\|"relay"}` | 切换语音线路 |
@@ -64,6 +65,8 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
 {
   "maxPlayers": 4,
   "rounds": 8,
+  "mode": "standard",
+  "durationMinutes": 3,
   "secondsPerQuestion": 20,
   "subject": "english",
   "maxLevel": 2,
@@ -130,6 +133,7 @@ ws(s)://<host>/ws?ticket=<url-encoded-ticket>
 | `chat_message` | 聊天或系统消息；非系统消息带 `ipLocation`（数据库不可用时省略） |
 | `voice_roster` | 当前语音参与者、线路 |
 | `voice_signal` | `{from, data}`，定向信令 |
+| `mode_result` | `{requestId, ok, data?, error?}`，练习/面对面请求结果 |
 | `toast` | `{level, message}` |
 | `error` | `{code, message}` |
 
@@ -390,3 +394,24 @@ Client A             Server                 Client B
 - `room_state.game.myAnswer` 恢复本人本题作答状态。
 - 语音信令与 P2P 连接不恢复，需重新开启语音。
 - 对局计时不因掉线暂停。
+
+## 8. 单人练习 / 面对面模式传输（mode_request）
+
+`mode_request` 携带 `requestId`，服务端用同 `requestId` 的 `mode_result` 应答。
+练习和面对面不再每题发起 HTTP POST：
+
+| action | 关键 payload | 响应 data |
+| --- | --- | --- |
+| `practice_start` | `rounds, subject, maxLevel, workIds, qtypes, difficulty, mode, durationMinutes` | `sessionId, questions, mode, endsAt...` |
+| `practice_answer` | `sessionId, questionId, index?, text` | 判分结果；极限模式含 `nextQuestion` |
+| `practice_get` | `sessionId` | 当前会话 |
+| `face_start_local` | `opponentNickname, ...ModeFilter` | `FaceState` |
+| `face_start_online` | `opponentUsername, opponentPassword, ...ModeFilter` | `FaceState` |
+| `face_answer` | `matchId, guestToken?, questionId, index?, text` | `FaceState` + `reveal` |
+| `face_ready` | `matchId, guestToken?` | `FaceState` |
+| `face_get` | `matchId` | `FaceState` |
+
+`mode=extreme` 时 `durationMinutes` 必须在 1-10 之间。服务端按 `endsAt` 结算；
+练习/面对面每个答案后由服务端动态追加下一题，不依赖题量上限。
+房间极限模式使用 `RoomConfigInput.mode=extreme` + `durationMinutes`，总时长到期后
+`next_question` 触发结算。

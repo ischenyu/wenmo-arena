@@ -29,6 +29,8 @@ const {
   showPassword,
   form,
   roundOptions,
+  durationOptions,
+  timerLabel,
   difficultyOptions,
   workOptions,
   qtypeOptions,
@@ -62,6 +64,9 @@ const {
         <span class="top-player guest">{{ guest?.nickname }}</span>
       </div>
       <div class="top-actions">
+        <span v-if="phase === 'playing' && (state?.mode === 'extreme' || form.mode === 'extreme')" class="top-timer">
+          极限 {{ timerLabel }}
+        </span>
         <span v-if="auth.isGuest" class="top-guest">访客模式 · 不保存</span>
         <RouterLink v-if="auth.isGuest" to="/login" class="top-login">登录</RouterLink>
         <button v-if="phase !== 'setup'" type="button" class="top-exit" @click="reset">
@@ -156,6 +161,25 @@ const {
 
         <div class="setup-options">
           <div class="field">
+            <label>模式</label>
+            <div class="segmented">
+              <button
+                type="button"
+                :class="{ active: form.mode === 'standard' }"
+                @click="form.mode = 'standard'"
+              >
+                标准
+              </button>
+              <button
+                type="button"
+                :class="{ active: form.mode === 'extreme' }"
+                @click="form.mode = 'extreme'"
+              >
+                极限
+              </button>
+            </div>
+          </div>
+          <div v-if="form.mode === 'standard'" class="field">
             <label>每人题数</label>
             <div class="segmented">
               <button
@@ -166,6 +190,20 @@ const {
                 @click="form.rounds = n"
               >
                 {{ n }}
+              </button>
+            </div>
+          </div>
+          <div v-else class="field">
+            <label>持续时间</label>
+            <div class="segmented">
+              <button
+                v-for="n in durationOptions"
+                :key="n"
+                type="button"
+                :class="{ active: form.durationMinutes === n }"
+                @click="form.durationMinutes = n"
+              >
+                {{ n }} 分
               </button>
             </div>
           </div>
@@ -263,7 +301,11 @@ const {
       <section v-else-if="phase === 'result' && state" class="result-screen">
         <span class="result-kicker">本局结果</span>
         <h1>{{ isDraw ? '势均力敌，平局！' : `${winner?.nickname} 赢啦！` }}</h1>
-        <p>本局 {{ state.total }} 题 · 左右同时答题</p>
+        <p v-if="state.mode === 'extreme'">
+          极限 {{ state.durationSeconds ? Math.round(state.durationSeconds / 60) : '' }} 分钟 ·
+          共答 {{ state.total }} 题
+        </p>
+        <p v-else>本局 {{ state.total }} 题 · 左右同时答题</p>
         <div class="result-duel">
           <div v-for="p in state.standings" :key="p.userId" :class="{ winner: p.rank === 1 }">
             <PlayerAvatar

@@ -23,7 +23,7 @@ func (s *Store) Announcements(ctx context.Context, activeOnly bool, limit int) (
 	if activeOnly {
 		where = "WHERE active=true"
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT `+announcementColumns+` FROM announcements `+where+`
+	rows, err := s.query(ctx, `SELECT `+announcementColumns+` FROM announcements `+where+`
 		ORDER BY pinned DESC, created_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -41,19 +41,19 @@ func (s *Store) Announcements(ctx context.Context, activeOnly bool, limit int) (
 }
 
 func (s *Store) CreateAnnouncement(ctx context.Context, title, content string, active, pinned bool, createdBy int64) (models.Announcement, error) {
-	a, err := scanAnnouncement(s.Pool.QueryRow(ctx, `INSERT INTO announcements(title,content,active,pinned,created_by)
+	a, err := scanAnnouncement(s.queryRow(ctx, `INSERT INTO announcements(title,content,active,pinned,created_by)
 		VALUES($1,$2,$3,$4,$5) RETURNING `+announcementColumns, title, content, active, pinned, createdBy))
 	return a, err
 }
 
 func (s *Store) UpdateAnnouncement(ctx context.Context, id int64, title, content string, active, pinned bool) (models.Announcement, error) {
-	a, err := scanAnnouncement(s.Pool.QueryRow(ctx, `UPDATE announcements SET title=$2,content=$3,active=$4,pinned=$5,updated_at=now()
+	a, err := scanAnnouncement(s.queryRow(ctx, `UPDATE announcements SET title=$2,content=$3,active=$4,pinned=$5,updated_at=now()
 		WHERE id=$1 RETURNING `+announcementColumns, id, title, content, active, pinned))
 	return a, mapErr(err)
 }
 
 func (s *Store) DeleteAnnouncement(ctx context.Context, id int64) error {
-	tag, err := s.Pool.Exec(ctx, `DELETE FROM announcements WHERE id=$1`, id)
+	tag, err := s.exec(ctx, `DELETE FROM announcements WHERE id=$1`, id)
 	if err != nil {
 		return err
 	}
@@ -64,86 +64,86 @@ func (s *Store) DeleteAnnouncement(ctx context.Context, id int64) error {
 }
 
 func (s *Store) CleanupPasswordResets(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM password_resets WHERE created_at < now() - interval '2 days'`)
+	_, err := s.exec(ctx, `DELETE FROM password_resets WHERE created_at < now() - interval '2 days'`)
 	return err
 }
 
 func (s *Store) CreateEmailVerification(ctx context.Context, id string, userID int64, email, codeHash, tokenHash string, expiresAt time.Time) error {
-	_, err := s.Pool.Exec(ctx, `INSERT INTO email_verifications
+	_, err := s.exec(ctx, `INSERT INTO email_verifications
 		(id,user_id,email,code_hash,token_hash,expires_at) VALUES($1,$2,$3,$4,$5,$6)`,
 		id, userID, email, codeHash, tokenHash, expiresAt)
 	return err
 }
 
 func (s *Store) VerifyEmailToken(ctx context.Context, tokenHash string) (string, error) {
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return "", err
+	tx := s.DB.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return "", tx.Error
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() { _ = tx.Rollback() }()
 	var userID int64
 	var email string
-	err = tx.QueryRow(ctx, `SELECT user_id,email FROM email_verifications
-		WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`, tokenHash).Scan(&userID, &email)
+	err := tx.Raw(`SELECT user_id,email FROM email_verifications
+		WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`, tokenHash).Row().Scan(&userID, &email)
 	if err != nil {
 		return "", mapErr(err)
 	}
-	tag, err := tx.Exec(ctx, `UPDATE users SET email_verified_at=now()
+	tag := tx.Exec(`UPDATE users SET email_verified_at=now()
 		WHERE id=$1 AND lower(email)=lower($2)`, userID, email)
-	if err != nil {
-		return "", err
+	if tag.Error != nil {
+		return "", tag.Error
 	}
-	if tag.RowsAffected() == 0 {
+	if tag.RowsAffected == 0 {
 		return "", ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, `UPDATE email_verifications SET used_at=now() WHERE token_hash=$1`, tokenHash); err != nil {
+	if err := tx.Exec(`UPDATE email_verifications SET used_at=now() WHERE token_hash=$1`, tokenHash).Error; err != nil {
 		return "", err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit().Error; err != nil {
 		return "", err
 	}
 	return email, nil
 }
 
 func (s *Store) VerifyEmailCode(ctx context.Context, email, codeHash string) (bool, error) {
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return false, err
+	tx := s.DB.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return false, tx.Error
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() { _ = tx.Rollback() }()
 	var id string
 	var userID int64
 	var storedHash string
 	var attempts int
-	err = tx.QueryRow(ctx, `SELECT id,user_id,code_hash,attempts FROM email_verifications
+	err := tx.Raw(`SELECT id,user_id,code_hash,attempts FROM email_verifications
 		WHERE lower(email)=lower($1) AND used_at IS NULL AND expires_at > now()
-		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, email).Scan(&id, &userID, &storedHash, &attempts)
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, email).Row().Scan(&id, &userID, &storedHash, &attempts)
 	if err != nil {
 		return false, mapErr(err)
 	}
 	if attempts >= 10 {
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE email_verifications SET attempts=attempts+1 WHERE id=$1`, id); err != nil {
+	if err := tx.Exec(`UPDATE email_verifications SET attempts=attempts+1 WHERE id=$1`, id).Error; err != nil {
 		return false, err
 	}
 	if storedHash != codeHash {
-		_ = tx.Commit(ctx)
+		_ = tx.Commit()
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified_at=now() WHERE id=$1 AND lower(email)=lower($2)`, userID, email); err != nil {
+	if err := tx.Exec(`UPDATE users SET email_verified_at=now() WHERE id=$1 AND lower(email)=lower($2)`, userID, email).Error; err != nil {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE email_verifications SET used_at=now() WHERE id=$1`, id); err != nil {
+	if err := tx.Exec(`UPDATE email_verifications SET used_at=now() WHERE id=$1`, id).Error; err != nil {
 		return false, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit().Error; err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
 func (s *Store) CleanupEmailVerifications(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM email_verifications WHERE created_at < now() - interval '2 days'`)
+	_, err := s.exec(ctx, `DELETE FROM email_verifications WHERE created_at < now() - interval '2 days'`)
 	return err
 }

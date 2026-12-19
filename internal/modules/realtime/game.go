@@ -45,10 +45,16 @@ func (r *Room) start(userID int64) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
+	limit := cfg.Rounds
+	extreme := cfg.Mode == "extreme"
+	if extreme {
+		// 极限模式按总时长结束；预取足够多的题目，正常 10 分钟不会耗尽。
+		limit = 100
+	}
 	questions, err := r.hub.store.PickQuestions(ctx, models.QuestionFilter{
 		Subject: cfg.Subject, MaxLevel: cfg.MaxLevel,
 		WorkIDs: cfg.WorkIDs, QTypes: cfg.QTypes, Difficult: cfg.Difficulty,
-		Status: "published", Limit: cfg.Rounds,
+		Status: "published", Limit: limit,
 	})
 	if err != nil {
 		return errString("题库读取失败，请稍后重试")
@@ -77,10 +83,15 @@ func (r *Room) start(userID int64) error {
 		}
 	}
 	r.status = "playing"
+	now := time.Now()
+	var endsAt time.Time
+	if extreme {
+		endsAt = now.Add(time.Duration(cfg.DurationMinutes) * time.Minute)
+	}
 	r.game = &gameState{
 		MatchID: uuid.NewString(), Questions: prepareQuestions(questions),
-		Phase: "question", StartedAt: time.Now(), Answers: map[int64]answerSubmission{},
-		Seconds: cfg.SecondsPerQuestion, Generation: 1,
+		Phase: "question", StartedAt: now, Answers: map[int64]answerSubmission{},
+		Seconds: cfg.SecondsPerQuestion, Generation: 1, EndsAt: endsAt, Extreme: extreme,
 	}
 	for _, p := range r.players {
 		p.Score = 0
@@ -145,13 +156,15 @@ func (r *Room) beginQuestionLocked() {
 	g.Phase = "question"
 	g.QuestionStart = time.Now()
 	g.Deadline = g.QuestionStart.Add(time.Duration(g.Seconds) * time.Second)
+	if g.Extreme && !g.EndsAt.IsZero() && g.EndsAt.Before(g.Deadline) {
+		g.Deadline = g.EndsAt
+	}
 	g.Answers = map[int64]answerSubmission{}
 	g.AnswerResults = nil
 	g.FinishQueued = false
 	g.Generation++
 	gen := g.Generation
-	seconds := g.Seconds
-	time.AfterFunc(time.Duration(seconds)*time.Second, func() { r.finishQuestion(gen) })
+	time.AfterFunc(time.Until(g.Deadline), func() { r.finishQuestion(gen) })
 }
 
 func (r *Room) submitAnswer(userID int64, req answerRequest) error {
@@ -297,7 +310,7 @@ func (r *Room) nextQuestion(gen int) {
 		r.mu.Unlock()
 		return
 	}
-	if g.Index+1 >= len(g.Questions) {
+	if (g.Extreme && !g.EndsAt.IsZero() && !time.Now().Before(g.EndsAt)) || g.Index+1 >= len(g.Questions) {
 		r.mu.Unlock()
 		r.finishGame()
 		return

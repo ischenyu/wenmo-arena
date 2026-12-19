@@ -132,6 +132,8 @@ export const useRoomStore = defineStore('room', () => {
     maxPlayers: number
     rounds: number
     secondsPerQuestion: number
+    mode?: string
+    durationMinutes?: number
     subject?: string
     maxLevel?: number
     workIds?: number[]
@@ -173,6 +175,8 @@ export const useRoomStore = defineStore('room', () => {
     maxPlayers: number
     rounds: number
     secondsPerQuestion: number
+    mode?: string
+    durationMinutes?: number
     subject?: string
     maxLevel?: number
     workIds?: number[]

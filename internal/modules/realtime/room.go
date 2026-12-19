@@ -57,6 +57,8 @@ type gameState struct {
 	Generation    int
 	FinishQueued  bool
 	Seconds       int
+	EndsAt        time.Time
+	Extreme       bool
 }
 
 type Room struct {

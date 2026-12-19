@@ -79,11 +79,11 @@ func (s *Store) ListWorks(ctx context.Context, f models.WorkFilter) (models.Page
 	}
 	where := " WHERE " + strings.Join(conds, " AND ")
 	var total int64
-	if err := s.Pool.QueryRow(ctx, "SELECT count(*) FROM works w"+where, args...).Scan(&total); err != nil {
+	if err := s.queryRow(ctx, "SELECT count(*) FROM works w"+where, args...).Scan(&total); err != nil {
 		return models.Page[models.Work]{}, err
 	}
 	args = append(args, f.PageSize, (f.Page-1)*f.PageSize)
-	rows, err := s.Pool.Query(ctx, "SELECT "+workColumns+" FROM works w"+where+
+	rows, err := s.query(ctx, "SELECT "+workColumns+" FROM works w"+where+
 		fmt.Sprintf(" ORDER BY COALESCE(w.subject,'chinese'), COALESCE(w.level_rank,0), COALESCE(w.book,''), COALESCE(w.unit,''), w.title LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
 	if err != nil {
 		return models.Page[models.Work]{}, err
@@ -101,7 +101,7 @@ func (s *Store) ListWorks(ctx context.Context, f models.WorkFilter) (models.Page
 }
 
 func (s *Store) GetWork(ctx context.Context, id int64) (models.Work, error) {
-	w, err := scanWork(s.Pool.QueryRow(ctx, "SELECT "+workColumns+" FROM works w WHERE w.id=$1", id))
+	w, err := scanWork(s.queryRow(ctx, "SELECT "+workColumns+" FROM works w WHERE w.id=$1", id))
 	return w, mapErr(err)
 }
 
@@ -121,7 +121,7 @@ func (s *Store) CreateWork(ctx context.Context, w models.Work, createdBy int64) 
 	if w.Difficulty < 1 || w.Difficulty > 3 {
 		w.Difficulty = 2
 	}
-	out, err := scanWork(s.Pool.QueryRow(ctx, `INSERT INTO works
+	out, err := scanWork(s.queryRow(ctx, `INSERT INTO works
 		(title, subject, book, unit, level_rank, level_name, description, fingerprint, difficulty, status, source, created_by, updated_at)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
 		RETURNING `+workReturnColumns,
@@ -141,7 +141,7 @@ func (s *Store) UpdateWork(ctx context.Context, id int64, w models.Work) (models
 		w.Difficulty = 2
 	}
 	// 管理端旧表单没有科目字段时，保留作品原有科目/等级，避免把英语作品改成语文。
-	out, err := scanWork(s.Pool.QueryRow(ctx, `UPDATE works SET
+	out, err := scanWork(s.queryRow(ctx, `UPDATE works SET
 		title=$2,
 		subject=COALESCE(NULLIF($3,''), subject),
 		book=$4, unit=$5,
@@ -158,7 +158,7 @@ func (s *Store) UpdateWork(ctx context.Context, id int64, w models.Work) (models
 }
 
 func (s *Store) DeleteWork(ctx context.Context, id int64) error {
-	tag, err := s.Pool.Exec(ctx, "DELETE FROM works WHERE id=$1", id)
+	tag, err := s.exec(ctx, "DELETE FROM works WHERE id=$1", id)
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func (s *Store) DeleteWork(ctx context.Context, id int64) error {
 }
 
 func (s *Store) RefreshWorkCount(ctx context.Context, workID int64) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE works SET question_count=(SELECT count(*) FROM questions WHERE work_id=$1), updated_at=now() WHERE id=$1`, workID)
+	_, err := s.exec(ctx, `UPDATE works SET question_count=(SELECT count(*) FROM questions WHERE work_id=$1), updated_at=now() WHERE id=$1`, workID)
 	return err
 }
 
@@ -184,7 +184,7 @@ func (s *Store) Books(ctx context.Context, subject string, maxLevel int) ([]mode
 		args = append(args, maxLevel)
 		where += fmt.Sprintf(" AND COALESCE(level_rank,0) <= $%d", len(args))
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT COALESCE(NULLIF(book,''),'未分册') AS book,
+	rows, err := s.query(ctx, `SELECT COALESCE(NULLIF(book,''),'未分册') AS book,
 		count(*)::int, COALESCE(sum(question_count),0)::int
 		FROM works `+where+`
 		GROUP BY 1 ORDER BY 1`, args...)
@@ -205,7 +205,7 @@ func (s *Store) Books(ctx context.Context, subject string, maxLevel int) ([]mode
 
 func (s *Store) Meta(ctx context.Context) (map[string]int64, error) {
 	var works, questions, players, matches int64
-	err := s.Pool.QueryRow(ctx, `SELECT
+	err := s.queryRow(ctx, `SELECT
 		(SELECT count(*) FROM works WHERE COALESCE(status,'published')='published'),
 		(SELECT count(*) FROM questions WHERE COALESCE(status,'published')='published'),
 		(SELECT count(*) FROM users WHERE status='active' AND is_guest=false),

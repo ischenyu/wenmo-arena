@@ -8,7 +8,7 @@ import (
 
 // ListSubjects returns active subjects and their ordered level definitions.
 func (s *Store) ListSubjects(ctx context.Context) ([]models.Subject, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT code, name, description, icon FROM subjects
+	rows, err := s.query(ctx, `SELECT code, name, description, icon FROM subjects
 		WHERE active ORDER BY sort_order, code`)
 	if err != nil {
 		return nil, err
@@ -28,7 +28,7 @@ func (s *Store) ListSubjects(ctx context.Context) ([]models.Subject, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	levelRows, err := s.Pool.Query(ctx, `SELECT subject_code, rank, name, description
+	levelRows, err := s.query(ctx, `SELECT subject_code, rank, name, description
 		FROM subject_levels ORDER BY subject_code, rank`)
 	if err != nil {
 		return nil, err

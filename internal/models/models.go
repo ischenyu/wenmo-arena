@@ -98,19 +98,20 @@ type WorkFilter struct {
 }
 
 type QuestionFilter struct {
-	WorkID    int64
-	WorkIDs   []int64
-	Subject   string
-	MaxLevel  int
-	Search    string
-	QType     string
-	QTypes    []string
-	Difficult []int
-	Status    string
-	Page      int
-	PageSize  int
-	Random    bool
-	Limit     int
+	WorkID     int64
+	WorkIDs    []int64
+	ExcludeIDs []int64
+	Subject    string
+	MaxLevel   int
+	Search     string
+	QType      string
+	QTypes     []string
+	Difficult  []int
+	Status     string
+	Page       int
+	PageSize   int
+	Random     bool
+	Limit      int
 }
 
 type Page[T any] struct {

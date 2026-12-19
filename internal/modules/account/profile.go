@@ -32,6 +32,7 @@ func (h *Handler) updateProfile(c *gin.Context) {
 		return
 	}
 	h.deps.RememberUserIP(c, &updated)
+	h.deps.Activity(c, &updated, models.ActivityEvent{EventType: "profile_update"})
 	c.JSON(http.StatusOK, gin.H{"user": updated})
 }
 

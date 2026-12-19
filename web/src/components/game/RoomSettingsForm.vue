@@ -24,6 +24,7 @@ const subjectQtypes = ref<string[]>(props.qtypes)
 const playerOptions = computed(() =>
   Array.from({ length: props.maxPlayers - props.minPlayers + 1 }, (_, i) => props.minPlayers + i),
 )
+const durationOptions = [1, 2, 3, 5, 10]
 const difficulties = [
   { value: 1, label: '简单' },
   { value: 2, label: '中等' },
@@ -134,6 +135,31 @@ onMounted(() => void loadQtypes())
 
     <div class="setting-row">
       <div class="setting-label">
+        <span>房间模式</span>
+        <small>{{ config.mode === 'extreme' ? '限时无限答题' : '固定题量' }}</small>
+      </div>
+      <div class="segmented">
+        <button
+          type="button"
+          :class="{ active: (config.mode || 'standard') === 'standard' }"
+          :disabled="disabled"
+          @click="config.mode = 'standard'"
+        >
+          标准
+        </button>
+        <button
+          type="button"
+          :class="{ active: config.mode === 'extreme' }"
+          :disabled="disabled"
+          @click="config.mode = 'extreme'"
+        >
+          极限
+        </button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
         <span>房间人数</span>
         <small>最多 {{ config.maxPlayers }} 人</small>
       </div>
@@ -151,7 +177,7 @@ onMounted(() => void loadQtypes())
       </div>
     </div>
 
-    <div class="setting-row">
+    <div v-if="(config.mode || 'standard') === 'standard'" class="setting-row">
       <div class="setting-label">
         <span>题目数量</span>
         <small>共 {{ config.rounds }} 题</small>
@@ -166,6 +192,24 @@ onMounted(() => void loadQtypes())
           :disabled="disabled"
         />
         <b>{{ config.rounds }}</b>
+      </div>
+    </div>
+    <div v-else class="setting-row">
+      <div class="setting-label">
+        <span>极限时长</span>
+        <small>{{ config.durationMinutes || 3 }} 分钟内无限答题</small>
+      </div>
+      <div class="segmented">
+        <button
+          v-for="n in durationOptions"
+          :key="n"
+          type="button"
+          :class="{ active: config.durationMinutes === n }"
+          :disabled="disabled"
+          @click="config.durationMinutes = n"
+        >
+          {{ n }} 分
+        </button>
       </div>
     </div>
 

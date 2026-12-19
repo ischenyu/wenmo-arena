@@ -3,6 +3,8 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
+import { useSocketStore } from '@/lib/socket'
+import { useAppStore } from '@/stores/app'
 import { sfx } from '@/lib/sfx'
 import type { FaceReveal, FaceState, ModeQuestion, Subject, Work } from '@/types'
 
@@ -14,6 +16,8 @@ export function useFace() {
   const router = useRouter()
   const auth = useAuthStore()
   const ui = useUIStore()
+  const socket = useSocketStore()
+  const app = useAppStore()
   const works = ref<Work[]>([])
   const qtypes = ref<string[]>([])
   const subjects = ref<Subject[]>([])
@@ -48,8 +52,14 @@ export function useFace() {
     workId: 0,
     qtype: '',
     difficulty: [] as number[],
+    mode: 'standard' as 'standard' | 'extreme',
+    durationMinutes: 3,
   })
   const roundOptions = [4, 6, 8, 10]
+  const durationOptions = [1, 2, 3, 5, 10]
+  const endsAt = ref(0)
+  const remainingMs = ref(0)
+  let clockTimer: number | undefined
   const difficultyOptions = [
     { value: 1, label: '简单' },
     { value: 2, label: '中等' },
@@ -78,11 +88,52 @@ export function useFace() {
     return sorted[0]
   })
   const isDraw = computed(() => Boolean(state.value?.standings?.every((p) => p.rank === 1)))
+  const timerLabel = computed(() => {
+    const total = Math.max(0, Math.ceil(remainingMs.value / 1000))
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  })
 
   function toggleDifficulty(value: number) {
     const at = form.difficulty.indexOf(value)
     if (at >= 0) form.difficulty.splice(at, 1)
     else form.difficulty.push(value)
+  }
+
+  function clearClock() {
+    if (clockTimer) {
+      window.clearInterval(clockTimer)
+      clockTimer = undefined
+    }
+  }
+
+  function startClock(at?: number) {
+    clearClock()
+    if (!at) return
+    endsAt.value = at
+    remainingMs.value = Math.max(0, at - Date.now())
+    clockTimer = window.setInterval(() => {
+      remainingMs.value = Math.max(0, endsAt.value - Date.now())
+      if (remainingMs.value <= 0) {
+        clearClock()
+        finishExtreme()
+      }
+    }, 250)
+  }
+
+  function finishExtreme() {
+    if (!state.value) return
+    const matchId = state.value.matchId
+    if (app.realtimeEnabled) {
+      void socket
+        .request<FaceState>('face_get', { matchId })
+        .then((data) => {
+          state.value = data
+        })
+        .catch(() => undefined)
+    }
+    phase.value = 'result'
+    sfx.win()
+    void auth.refresh()
   }
 
   async function start() {
@@ -109,18 +160,37 @@ export function useFace() {
         workIds: form.workId ? [form.workId] : [],
         qtypes: form.qtype ? [form.qtype] : [],
         difficulty: form.difficulty,
+        mode: form.mode,
+        durationMinutes: form.durationMinutes,
       }
-      const data = accountMode.value
-        ? await api.startFaceToFace({
-            ...common,
-            opponentUsername: form.opponentUsername.trim(),
-            opponentPassword: form.opponentPassword,
-          })
-        : await api.startFaceLocal({ ...common, opponentNickname: form.opponentNickname.trim() })
+      const data = app.realtimeEnabled
+        ? await socket.request<FaceState>(
+            accountMode.value ? 'face_start_online' : 'face_start_local',
+            accountMode.value
+              ? {
+                  ...common,
+                  opponentUsername: form.opponentUsername.trim(),
+                  opponentPassword: form.opponentPassword,
+                }
+              : { ...common, opponentNickname: form.opponentNickname.trim() },
+          )
+        : accountMode.value
+          ? await api.startFaceToFace({
+              ...common,
+              opponentUsername: form.opponentUsername.trim(),
+              opponentPassword: form.opponentPassword,
+            })
+          : await api.startFaceLocal({ ...common, opponentNickname: form.opponentNickname.trim() })
       guestToken.value = data.guestToken || ''
       state.value = data
       clearResults()
       phase.value = data.status === 'finished' ? 'result' : 'playing'
+      if (data.mode === 'extreme' && data.endsAt) startClock(data.endsAt)
+      else {
+        endsAt.value = 0
+        remainingMs.value = 0
+        clearClock()
+      }
       sessionStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({ matchId: data.matchId, guestToken: guestToken.value }),
@@ -167,25 +237,35 @@ export function useFace() {
       guestRevealQuestion.value = question
     }
     try {
-      const data = await api.answerFaceToFace(state.value.matchId, {
+      const payload = {
+        matchId: state.value.matchId,
         guestToken: side === 'guest' ? guestToken.value : undefined,
         questionId: question.id,
         index: question.mode === 'choice' ? selected.value : null,
         text: question.mode === 'input' ? text.value.trim() : '',
-      })
-      state.value = data
-      if (side === 'host') {
-        hostResult.value = data.reveal
-        hostSelected.value = null
-        hostText.value = ''
-      } else {
-        guestResult.value = data.reveal
-        guestSelected.value = null
-        guestText.value = ''
       }
-      if (data.reveal.correct) sfx.correct()
-      else sfx.wrong()
-      if (data.status === 'finished') sfx.win()
+      const data = app.realtimeEnabled
+        ? await socket.request<FaceState>('face_answer', payload)
+        : await api.answerFaceToFace(state.value.matchId, payload)
+      state.value = data
+      if (data.reveal) {
+        if (side === 'host') {
+          hostResult.value = data.reveal
+          hostSelected.value = null
+          hostText.value = ''
+        } else {
+          guestResult.value = data.reveal
+          guestSelected.value = null
+          guestText.value = ''
+        }
+        if (data.reveal.correct) sfx.correct()
+        else sfx.wrong()
+      }
+      if (data.status === 'finished') {
+        clearClock()
+        sfx.win()
+        if (data.mode === 'extreme') phase.value = 'result'
+      }
     } catch (error) {
       ui.error(error instanceof Error ? error.message : '提交失败，请再试一次')
     } finally {
@@ -220,10 +300,15 @@ export function useFace() {
     if (side === 'host') hostNextLoading.value = true
     else guestNextLoading.value = true
     try {
-      const data = await api.readyFaceToFace(
-        state.value.matchId,
-        side === 'guest' ? guestToken.value : undefined,
-      )
+      const data = app.realtimeEnabled
+        ? await socket.request<FaceState>('face_ready', {
+            matchId: state.value.matchId,
+            guestToken: side === 'guest' ? guestToken.value : undefined,
+          })
+        : await api.readyFaceToFace(
+            state.value.matchId,
+            side === 'guest' ? guestToken.value : undefined,
+          )
       state.value = data
       clearSideResult(side)
       sfx.click()
@@ -250,6 +335,7 @@ export function useFace() {
 
   function showFinal() {
     if (!finished.value) return
+    clearClock()
     phase.value = 'result'
     sessionStorage.removeItem(STORAGE_KEY)
     void auth.refresh()
@@ -275,10 +361,13 @@ export function useFace() {
       if (!raw) return
       const saved = JSON.parse(raw) as { matchId: string; guestToken?: string }
       if (!saved.matchId) return
-      const data = await api.getFaceToFace(saved.matchId)
+      const data = app.realtimeEnabled
+        ? await socket.request<FaceState>('face_get', { matchId: saved.matchId })
+        : await api.getFaceToFace(saved.matchId)
       guestToken.value = saved.guestToken || ''
       state.value = data
       phase.value = data.status === 'finished' ? 'result' : 'playing'
+      if (data.mode === 'extreme' && data.endsAt) startClock(data.endsAt)
     } catch {
       sessionStorage.removeItem(STORAGE_KEY)
     }
@@ -343,8 +432,12 @@ export function useFace() {
     guestNextLoading,
     accountMode,
     showPassword,
+    socket,
+    app,
     form,
     roundOptions,
+    durationOptions,
+    timerLabel,
     difficultyOptions,
     workOptions,
     qtypeOptions,

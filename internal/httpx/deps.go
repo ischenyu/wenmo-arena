@@ -147,3 +147,19 @@ func StoreError(c *gin.Context, err error) {
 		Abort(c, http.StatusInternalServerError, "服务器开小差了，请稍后再试")
 	}
 }
+
+// Activity records a player behavior event without changing the response on
+// failure. Handlers call this for auditable actions (start/answer/finish/etc.).
+func (d *Deps) Activity(c *gin.Context, u *models.User, event models.ActivityEvent) {
+	if d == nil || d.Store == nil || event.EventType == "" {
+		return
+	}
+	event.IP = c.ClientIP()
+	if u != nil {
+		id := u.ID
+		event.UserID = &id
+	}
+	if err := d.Store.RecordActivity(c.Request.Context(), event); err != nil {
+		log.Printf("record activity %s: %v", event.EventType, err)
+	}
+}

@@ -1,6 +1,9 @@
 package realtime
 
-import "sort"
+import (
+	"sort"
+	"time"
+)
 
 func (r *Room) viewForLocked(userID int64) RoomView {
 	return RoomView{
@@ -58,7 +61,15 @@ func (r *Room) gameViewLocked(userID int64) *GameView {
 		MatchID: g.MatchID, Phase: g.Phase, Index: g.Index + 1, Total: len(g.Questions),
 		StartedAt: g.StartedAt.UnixMilli(), Deadline: g.Deadline.UnixMilli(),
 		ServerNow: nowMS(), Question: qv, Scores: r.playerViewsLocked(),
-		Seconds: g.Seconds,
+		Seconds: g.Seconds, Mode: r.cfg.Mode, DurationSeconds: r.cfg.DurationMinutes * 60,
+	}
+	if !g.EndsAt.IsZero() {
+		view.EndsAt = g.EndsAt.UnixMilli()
+		left := time.Until(g.EndsAt).Milliseconds()
+		if left < 0 {
+			left = 0
+		}
+		view.TimeLeftMs = left
 	}
 	ids := make([]int64, 0, len(g.Answers))
 	for id := range g.Answers {

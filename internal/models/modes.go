@@ -12,14 +12,18 @@ type PracticeAnswer struct {
 }
 
 type PracticeSession struct {
-	ID           string
-	UserID       int64
-	QuestionIDs  []int64
-	Answers      map[string]PracticeAnswer
-	Score        int
-	CorrectCount int
-	StartedAt    time.Time
-	FinishedAt   *time.Time
+	ID              string
+	UserID          int64
+	QuestionIDs     []int64
+	Answers         map[string]PracticeAnswer
+	Score           int
+	CorrectCount    int
+	StartedAt       time.Time
+	FinishedAt      *time.Time
+	Mode            string
+	DurationSeconds int
+	EndsAt          *time.Time
+	Config          map[string]any
 }
 
 type FaceAnswer struct {
@@ -49,4 +53,8 @@ type FaceMatch struct {
 	FinishedAt             *time.Time
 	HostQuestionStartedAt  *time.Time
 	GuestQuestionStartedAt *time.Time
+	Mode                   string
+	DurationSeconds        int
+	EndsAt                 *time.Time
+	Config                 map[string]any
 }

@@ -32,4 +32,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	group.DELETE("/questions/:id", h.deleteQuestion)
 	group.GET("/users", h.listUsers)
 	group.PATCH("/users/:id", h.updateUser)
+	group.GET("/analytics/overview", h.analyticsOverview)
+	group.GET("/analytics/players", h.analyticsPlayers)
+	group.GET("/analytics/players/:id", h.analyticsPlayer)
 }

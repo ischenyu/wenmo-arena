@@ -36,6 +36,9 @@ export const api = {
   adminDeleteQuestion: adminApi.deleteQuestion,
   adminUsers: adminApi.users,
   adminUpdateUser: adminApi.updateUser,
+  analyticsOverview: adminApi.analyticsOverview,
+  analyticsPlayers: adminApi.analyticsPlayers,
+  analyticsPlayer: adminApi.analyticsPlayer,
 }
 
 export { APIError, getAPIToken, setAPIToken } from './client'

@@ -18,6 +18,7 @@ export const useSocketStore = defineStore('socket', () => {
   const socket = shallowRef<WebSocket | null>(null)
   const handlers = new Map<string, Set<Handler>>()
   const binaryHandlers = new Set<BinaryHandler>()
+  const pending = new Map<string, { resolve: (value: any) => void; reject: (error: Error) => void; timer: number }>()
   let heartbeat: number | undefined
   let reconnectTimer: number | undefined
   let reconnectAttempt = 0
@@ -58,6 +59,43 @@ export const useSocketStore = defineStore('socket', () => {
   function onBinary(handler: BinaryHandler) {
     binaryHandlers.add(handler)
     return () => binaryHandlers.delete(handler)
+  }
+
+  function settleModeResult(payload: any) {
+    const item = pending.get(payload?.requestId)
+    if (!item) return
+    pending.delete(payload.requestId)
+    window.clearTimeout(item.timer)
+    if (payload.ok) item.resolve(payload.data)
+    else item.reject(new Error(payload.error || '实时请求失败'))
+  }
+
+  function rejectPending(reason: string) {
+    pending.forEach((item) => {
+      window.clearTimeout(item.timer)
+      item.reject(new Error(reason))
+    })
+    pending.clear()
+  }
+
+  async function request<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+    await connect()
+    const requestId =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    return new Promise<T>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        pending.delete(requestId)
+        reject(new Error('实时请求超时，请检查连接'))
+      }, 25000)
+      pending.set(requestId, { resolve, reject, timer })
+      if (!send('mode_request', { ...payload, action, requestId })) {
+        window.clearTimeout(timer)
+        pending.delete(requestId)
+        reject(new Error('实时连接尚未就绪'))
+      }
+    })
   }
 
   function connect(): Promise<void> {
@@ -120,6 +158,8 @@ export const useSocketStore = defineStore('socket', () => {
             clockOffset.value = serverNow.value - Date.now()
           } else if (envelope.type === 'online_count') {
             serverNow.value = nowMS()
+          } else if (envelope.type === 'mode_result') {
+            settleModeResult(envelope.payload)
           }
           emit(envelope.type, envelope.payload, envelope.ts || 0)
         } catch (error) {
@@ -139,6 +179,7 @@ export const useSocketStore = defineStore('socket', () => {
           duplicate.value = true
           emit('duplicate', { code: event.code, reason: event.reason }, Date.now())
         }
+        rejectPending('实时连接已关闭')
         emit('close', { code: event.code, reason: event.reason }, Date.now())
         if (connectPromise) {
           const reject = rejectConnect
@@ -201,6 +242,7 @@ export const useSocketStore = defineStore('socket', () => {
 
   function disconnect() {
     manualClose = true
+    rejectPending('实时连接已断开')
     stopHeartbeat()
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
@@ -230,6 +272,7 @@ export const useSocketStore = defineStore('socket', () => {
     sendBinary,
     on,
     onBinary,
+    request,
     serverTime,
     resetReconnect,
   }

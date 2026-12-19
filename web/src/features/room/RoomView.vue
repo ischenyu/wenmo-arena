@@ -34,6 +34,8 @@ const {
   subjects,
   draft,
   remainingSec,
+  extreme,
+  extremeLabel,
   urgent,
   submitted,
   answeredCount,
@@ -105,6 +107,7 @@ const {
                 <span class="status-pill" :class="{ playing: isPlaying }">
                   <i />{{ isPlaying ? '对局中' : '等待中' }}
                 </span>
+                <span v-if="extreme" class="chip chip-gold">极限 {{ extremeLabel }}</span>
               </div>
               <div class="room-subline">
                 <button type="button" class="room-code-btn" @click="copyRoom">

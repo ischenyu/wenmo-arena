@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,9 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"wenmo-arena/internal/config"
 )
@@ -21,62 +23,74 @@ var (
 	ErrConflict = errors.New("数据冲突")
 )
 
+// Store keeps a GORM connection as the single database entry point. Existing
+// queries use GORM's Raw/Exec API while new features can use models and
+// transactions directly through DB.
 type Store struct {
-	Pool *pgxpool.Pool
+	DB *gorm.DB
 }
 
 func New(ctx context.Context, cfg *config.Config) (*Store, error) {
-	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		DSN:                  cfg.DatabaseURL,
+		PreferSimpleProtocol: true, // migration files contain multiple statements
+	}), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
+	})
 	if err != nil {
-		return nil, fmt.Errorf("解析 DATABASE_URL: %w", err)
-	}
-	poolCfg.MaxConns = cfg.DBMaxConns
-	poolCfg.MinConns = 1
-	poolCfg.MaxConnLifetime = 30 * time.Minute
-	poolCfg.MaxConnIdleTime = 10 * time.Minute
-	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
-	if err != nil {
-		return nil, fmt.Errorf("创建数据库连接池: %w", err)
-	}
-	pingCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	if err := pool.Ping(pingCtx); err != nil {
-		pool.Close()
 		return nil, fmt.Errorf("连接 PostgreSQL 失败: %w", err)
 	}
-	return &Store{Pool: pool}, nil
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("获取数据库连接池: %w", err)
+	}
+	sqlDB.SetMaxOpenConns(int(cfg.DBMaxConns))
+	sqlDB.SetMaxIdleConns(4)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+	sqlDB.SetConnMaxIdleTime(10 * time.Minute)
+	pingCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(pingCtx); err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("连接 PostgreSQL 失败: %w", err)
+	}
+	return &Store{DB: db}, nil
 }
 
-func (s *Store) Close() { s.Pool.Close() }
+func (s *Store) Close() {
+	if s == nil || s.DB == nil {
+		return
+	}
+	if sqlDB, err := s.DB.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+}
 
 func (s *Store) Health(ctx context.Context) error {
 	var n int
-	return s.Pool.QueryRow(ctx, "SELECT 1").Scan(&n)
+	return s.DB.WithContext(ctx).Raw("SELECT 1").Scan(&n).Error
 }
 
-// Migrate 按文件名顺序执行迁移，并用 PostgreSQL advisory lock 防止多实例并发迁移。
+func (s *Store) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return s.DB.WithContext(ctx).Raw(query, args...).Rows()
+}
+
+func (s *Store) queryRow(ctx context.Context, query string, args ...any) *sql.Row {
+	return s.DB.WithContext(ctx).Raw(query, args...).Row()
+}
+
+type commandTag struct{ rows int64 }
+
+func (t commandTag) RowsAffected() int64 { return t.rows }
+
+func (s *Store) exec(ctx context.Context, query string, args ...any) (commandTag, error) {
+	result := s.DB.WithContext(ctx).Exec(query, args...)
+	return commandTag{rows: result.RowsAffected}, result.Error
+}
+
+// Migrate applies SQL files in name order inside one transaction. The advisory
+// xact lock prevents concurrent instances from migrating simultaneously.
 func (s *Store) Migrate(ctx context.Context, files fs.FS) error {
-	conn, err := s.Pool.Acquire(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Release()
-
-	const lockKey int64 = 721026051 // "WENMO"
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", lockKey); err != nil {
-		return fmt.Errorf("获取迁移锁: %w", err)
-	}
-	defer func() {
-		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", lockKey)
-	}()
-
-	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		version TEXT PRIMARY KEY,
-		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-	)`); err != nil {
-		return fmt.Errorf("创建迁移记录表: %w", err)
-	}
-
 	entries, err := fs.ReadDir(files, ".")
 	if err != nil {
 		return err
@@ -89,37 +103,40 @@ func (s *Store) Migrate(ctx context.Context, files fs.FS) error {
 	}
 	sort.Strings(names)
 
-	for _, name := range names {
-		var exists bool
-		if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", name).Scan(&exists); err != nil {
-			return err
+	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		const lockKey int64 = 721026051 // "WENMO"
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", lockKey).Error; err != nil {
+			return fmt.Errorf("获取迁移锁: %w", err)
 		}
-		if exists {
-			continue
+		if err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
+			version TEXT PRIMARY KEY,
+			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+		)`).Error; err != nil {
+			return fmt.Errorf("创建迁移记录表: %w", err)
 		}
-		body, err := fs.ReadFile(files, name)
-		if err != nil {
-			return err
+		for _, name := range names {
+			var count int64
+			if err := tx.Raw("SELECT count(*) FROM schema_migrations WHERE version = ?", name).Scan(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				continue
+			}
+			body, err := fs.ReadFile(files, name)
+			if err != nil {
+				return err
+			}
+			// Migration files may contain comments and several statements. The
+			// GORM postgres driver is configured with PreferSimpleProtocol.
+			if err := tx.Exec(string(body)).Error; err != nil {
+				return fmt.Errorf("执行迁移 %s: %w", name, err)
+			}
+			if err := tx.Exec("INSERT INTO schema_migrations(version) VALUES(?)", name).Error; err != nil {
+				return err
+			}
 		}
-		tx, err := conn.Begin(ctx)
-		if err != nil {
-			return err
-		}
-		// pgx 的 Exec 在部分查询模式下不接受多语句；PgConn().Exec 使用简单协议，
-		// 可以安全地在同一事务内执行整个迁移文件。
-		if _, err := tx.Conn().PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("执行迁移 %s: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO schema_migrations(version) VALUES($1)", name); err != nil {
-			_ = tx.Rollback(ctx)
-			return err
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("提交迁移 %s: %w", name, err)
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func IsUniqueViolation(err error) bool {
@@ -136,7 +153,7 @@ func mapErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if IsUniqueViolation(err) {

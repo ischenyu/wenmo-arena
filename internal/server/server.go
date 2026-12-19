@@ -5,6 +5,7 @@
 package server
 
 import (
+	"crypto/subtle"
 	"io/fs"
 	"log"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"wenmo-arena/internal/httpx"
 	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/mailer"
+	"wenmo-arena/internal/metrics"
 	"wenmo-arena/internal/modules/account"
 	"wenmo-arena/internal/modules/admin"
 	"wenmo-arena/internal/modules/catalog"
@@ -36,9 +38,10 @@ type WSHandler interface {
 }
 
 type Server struct {
-	cfg    *config.Config
-	router *gin.Engine
-	webFS  fs.FS
+	cfg     *config.Config
+	router  *gin.Engine
+	webFS   fs.FS
+	metrics *metrics.Metrics
 }
 
 func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandler, geo *iploc.Service) *Server {
@@ -61,7 +64,11 @@ func New(cfg *config.Config, st *store.Store, authSvc *auth.Service, hub WSHandl
 		deps.BuildID = webui.BuildID(webFS)
 	}
 
-	s := &Server{cfg: cfg, webFS: webFS}
+	mon := metrics.New(st, hub.OnlineCount)
+	if setter, ok := hub.(interface{ SetMetrics(*metrics.Metrics) }); ok {
+		setter.SetMetrics(mon)
+	}
+	s := &Server{cfg: cfg, webFS: webFS, metrics: mon}
 	s.router = s.buildRouter(deps, hub)
 	return s
 }
@@ -70,7 +77,7 @@ func (s *Server) Router() http.Handler { return s.router }
 
 func (s *Server) buildRouter(deps *httpx.Deps, hub WSHandler) *gin.Engine {
 	r := gin.New()
-	r.Use(deps.RequestLogger(), gin.Recovery(), httpx.SecurityHeaders(), deps.CORS(), httpx.StaticCacheHeaders())
+	r.Use(deps.RequestLogger(), gin.Recovery(), s.metrics.GinMiddleware(), httpx.SecurityHeaders(), deps.CORS(), httpx.StaticCacheHeaders())
 	if len(s.cfg.TrustedProxies) > 0 {
 		_ = r.SetTrustedProxies(s.cfg.TrustedProxies)
 	} else {
@@ -80,6 +87,9 @@ func (s *Server) buildRouter(deps *httpx.Deps, hub WSHandler) *gin.Engine {
 	r.Use(deps.AntiScript())
 
 	r.GET("/ws", hub.HandleWebSocket)
+	if s.cfg.MetricsAPIKey != "" {
+		r.GET("/metrics", metricsAuth(s.cfg.MetricsAPIKey), gin.WrapH(s.metrics.Handler()))
+	}
 	r.Static("/uploads", s.cfg.UploadDir)
 
 	api := r.Group("/api")
@@ -163,6 +173,20 @@ func (s *Server) mountWeb(r *gin.Engine) {
 		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", index)
 	})
+}
+
+func metricsAuth(key string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		provided := c.GetHeader("X-API-Key")
+		if provided == "" {
+			provided = strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		}
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(key)) != 1 {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "无效的监控 API Key"})
+			return
+		}
+		c.Next()
+	}
 }
 
 func apiNotFound(c *gin.Context) {

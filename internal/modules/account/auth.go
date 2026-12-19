@@ -58,6 +58,7 @@ func (h *Handler) register(c *gin.Context) {
 		return
 	}
 	h.deps.RememberUserIP(c, &u)
+	h.deps.Activity(c, &u, models.ActivityEvent{EventType: "register"})
 	token, exp, err := h.deps.Auth.IssueAccessToken(u.ID, u.Username, u.Role)
 	if err != nil {
 		httpx.Abort(c, http.StatusInternalServerError, "签发登录凭证失败")
@@ -101,6 +102,7 @@ func (h *Handler) guest(c *gin.Context) {
 		return
 	}
 	h.deps.RememberUserIP(c, &u)
+	h.deps.Activity(c, &u, models.ActivityEvent{EventType: "register"})
 	token, exp, err := h.deps.Auth.IssueAccessToken(u.ID, u.Username, u.Role)
 	if err != nil {
 		httpx.Abort(c, http.StatusInternalServerError, "签发访客凭证失败")
@@ -147,6 +149,7 @@ func (h *Handler) login(c *gin.Context) {
 	ip := h.deps.ResolveUserIP(c, &u.User)
 	u.LastIP = ip
 	_ = h.deps.Store.TouchLogin(c.Request.Context(), u.ID, ip)
+	h.deps.Activity(c, &u.User, models.ActivityEvent{EventType: "login"})
 	u.PasswordHash = ""
 	c.JSON(http.StatusOK, gin.H{"token": token, "expiresAt": exp, "user": u.User})
 }

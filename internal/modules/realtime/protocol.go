@@ -9,18 +9,19 @@ import (
 
 // 客户端 → 服务端消息类型
 const (
-	TypePing       = "ping"
-	TypeCreateRoom = "create_room"
-	TypeJoinRoom   = "join_room"
-	TypeQuickMatch = "quick_match"
-	TypeLeaveRoom  = "leave_room"
-	TypeReady      = "ready"
-	TypeUpdateRoom = "update_room"
-	TypeStartGame  = "start_game"
-	TypeAnswer     = "answer"
-	TypeChat       = "chat"
-	TypeRoomList   = "room_list"
-	TypeSync       = "sync"
+	TypePing        = "ping"
+	TypeCreateRoom  = "create_room"
+	TypeJoinRoom    = "join_room"
+	TypeQuickMatch  = "quick_match"
+	TypeLeaveRoom   = "leave_room"
+	TypeReady       = "ready"
+	TypeUpdateRoom  = "update_room"
+	TypeStartGame   = "start_game"
+	TypeAnswer      = "answer"
+	TypeChat        = "chat"
+	TypeRoomList    = "room_list"
+	TypeSync        = "sync"
+	TypeModeRequest = "mode_request"
 
 	TypeVoiceJoin   = "voice_join"
 	TypeVoiceLeave  = "voice_leave"
@@ -46,6 +47,7 @@ const (
 	TypeChatMessage  = "chat_message"
 	TypeVoiceRoster  = "voice_roster"
 	TypeVoiceSignalR = "voice_signal"
+	TypeModeResult   = "mode_result"
 )
 
 type Envelope struct {
@@ -75,6 +77,8 @@ type RoomConfig struct {
 	MaxPlayers         int      `json:"maxPlayers"`
 	Rounds             int      `json:"rounds"`
 	SecondsPerQuestion int      `json:"secondsPerQuestion"`
+	Mode               string   `json:"mode"`
+	DurationMinutes    int      `json:"durationMinutes"`
 	Subject            string   `json:"subject"`
 	MaxLevel           int      `json:"maxLevel"`
 	WorkIDs            []int64  `json:"workIds"`
@@ -127,19 +131,23 @@ type RoomListPayload struct {
 }
 
 type GameView struct {
-	MatchID     string        `json:"matchId"`
-	Phase       string        `json:"phase"`
-	Index       int           `json:"index"`
-	Total       int           `json:"total"`
-	StartedAt   int64         `json:"startedAt"`
-	Deadline    int64         `json:"deadline,omitempty"`
-	ServerNow   int64         `json:"serverNow"`
-	Question    *QuestionView `json:"question,omitempty"`
-	Reveal      *RevealView   `json:"reveal,omitempty"`
-	MyAnswer    *AnswerView   `json:"myAnswer,omitempty"`
-	AnsweredIDs []int64       `json:"answeredIds"`
-	Scores      []PlayerView  `json:"scores"`
-	Seconds     int           `json:"secondsPerQuestion"`
+	MatchID         string        `json:"matchId"`
+	Phase           string        `json:"phase"`
+	Index           int           `json:"index"`
+	Total           int           `json:"total"`
+	StartedAt       int64         `json:"startedAt"`
+	Deadline        int64         `json:"deadline,omitempty"`
+	ServerNow       int64         `json:"serverNow"`
+	Question        *QuestionView `json:"question,omitempty"`
+	Reveal          *RevealView   `json:"reveal,omitempty"`
+	MyAnswer        *AnswerView   `json:"myAnswer,omitempty"`
+	AnsweredIDs     []int64       `json:"answeredIds"`
+	Scores          []PlayerView  `json:"scores"`
+	Seconds         int           `json:"secondsPerQuestion"`
+	Mode            string        `json:"mode,omitempty"`
+	DurationSeconds int           `json:"durationSeconds,omitempty"`
+	EndsAt          int64         `json:"endsAt,omitempty"`
+	TimeLeftMs      int64         `json:"timeLeftMs,omitempty"`
 }
 
 type QuestionView struct {
@@ -279,6 +287,8 @@ type createRoomRequest struct {
 	MaxPlayers         int      `json:"maxPlayers"`
 	Rounds             int      `json:"rounds"`
 	SecondsPerQuestion int      `json:"secondsPerQuestion"`
+	Mode               string   `json:"mode"`
+	DurationMinutes    int      `json:"durationMinutes"`
 	Subject            string   `json:"subject"`
 	MaxLevel           int      `json:"maxLevel"`
 	WorkIDs            []int64  `json:"workIds"`
@@ -300,3 +310,34 @@ type answerRequest struct {
 }
 
 func nowMS() int64 { return time.Now().UnixMilli() }
+
+// ModeRequestPayload is the authenticated REST-free transport for solo
+// practice and face-to-face matches. The action names mirror the HTTP routes.
+type ModeRequestPayload struct {
+	RequestID        string   `json:"requestId"`
+	Action           string   `json:"action"`
+	SessionID        string   `json:"sessionId,omitempty"`
+	MatchID          string   `json:"matchId,omitempty"`
+	Mode             string   `json:"mode,omitempty"`
+	DurationMinutes  int      `json:"durationMinutes,omitempty"`
+	Rounds           int      `json:"rounds,omitempty"`
+	Subject          string   `json:"subject,omitempty"`
+	MaxLevel         int      `json:"maxLevel,omitempty"`
+	WorkIDs          []int64  `json:"workIds,omitempty"`
+	QTypes           []string `json:"qtypes,omitempty"`
+	Difficulty       []int    `json:"difficulty,omitempty"`
+	OpponentUsername string   `json:"opponentUsername,omitempty"`
+	OpponentPassword string   `json:"opponentPassword,omitempty"`
+	OpponentNickname string   `json:"opponentNickname,omitempty"`
+	GuestToken       string   `json:"guestToken,omitempty"`
+	QuestionID       int64    `json:"questionId,omitempty"`
+	Index            *int     `json:"index,omitempty"`
+	Text             string   `json:"text,omitempty"`
+}
+
+type ModeResultPayload struct {
+	RequestID string `json:"requestId"`
+	OK        bool   `json:"ok"`
+	Data      any    `json:"data,omitempty"`
+	Error     string `json:"error,omitempty"`
+}

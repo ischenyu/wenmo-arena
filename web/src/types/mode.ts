@@ -7,6 +7,8 @@ export interface ModeFilter {
   workIds?: number[]
   qtypes?: string[]
   difficulty?: number[]
+  mode?: 'standard' | 'extreme'
+  durationMinutes?: number
 }
 
 export interface PracticeStart {
@@ -14,6 +16,11 @@ export interface PracticeStart {
   questions: ModeQuestion[]
   total: number
   startedAt: string
+  mode?: string
+  durationSeconds?: number
+  endsAt?: number
+  serverNow?: number
+  question?: ModeQuestion
 }
 
 export interface PracticeAnswerResult {
@@ -28,6 +35,12 @@ export interface PracticeAnswerResult {
   total: number
   finished: boolean
   explanation: string
+  mode?: string
+  timeLeftMs?: number
+  endsAt?: number
+  timeUp?: boolean
+  exhausted?: boolean
+  nextQuestion?: ModeQuestion
 }
 
 export interface ModePlayer {
@@ -78,6 +91,11 @@ export interface FaceState {
   guestToken?: string
   reveal?: FaceReveal
   playerId?: number
+  mode?: string
+  durationSeconds?: number
+  endsAt?: number
+  serverNow?: number
+  timeUp?: boolean
 }
 
 export type FaceAnswerResponse = FaceState & { reveal: FaceReveal; playerId: number }

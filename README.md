@@ -39,7 +39,9 @@
 - **两种作答方式**：选择题由服务端随机打乱选项；输入题忽略空格与中英文标点，并支持配置多个可接受答案。
 - **多学科题库**：语文、数学、英语、物理、化学、生物六科；练习、面对面 PK、房间联机、题库都支持先选科目和初中/高中级别，高级别自动包含低级别。数学/物理/化学/生物使用按章聚合的外部题库，英语继续保留分级词汇。
 - **免登录访客模式**：默认直接进入，可创建/加入房间、练习、面对面 PK；访客战绩不落排行榜，登录后自动保存。
-- **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。
+- **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。练习与面对面题目、答案统一走 WebSocket `mode_request`，不再每题发起 POST。
+- **极限模式**：单人、面对面、房间联机均支持 1-10 分钟限时无限答题，服务端倒计时，结束后按累计得分结算。
+- **行为分析与 Prometheus**：记录注册/登录、练习、面对面、房间的细分行为；后台可按玩家查看时间线，`/metrics` 使用 API Key 实时导出 Prometheus 指标。
 - **英语词义选择题**：英语词汇没有原始选项，系统用同级别词义、词性和相似汉字自动生成三个干扰项，服务端判分。
 - **服务端权威**：题目 DTO 不向对局客户端暴露答案；判分、计时、连击、速度加成、名次与成绩持久化均在服务端完成。
 - **统一的得分体系**：房间联机、面对面 PK 采用同一套速度/连击计分公式；练习与对局得分都计入账号总得分。
@@ -52,7 +54,7 @@
 - **题库无缝接入**：兼容现有 `works` / `questions` 导入结构与 SHA-1 指纹，不破坏 `extract_pg.py` 的幂等导入。
 - **公告与邮箱找回**：后台发布大厅公告；账号可绑定邮箱，通过 30 分钟一次性链接重置密码。
 - **安全防护**：请求频率熔断、答题速度异常检测、自动封禁与安全事件记录；管理员可在后台查看。
-- **统一管理**：管理员可管理作品、题目、公告、玩家角色与账号状态，并查看实时统计。
+- **统一管理**：管理员可管理作品、题目、公告、玩家角色与账号状态，查看实时统计和逐玩家行为时间线。
 - **视觉与氛围**：清新明亮的薄荷绿 UI、页面过渡、题卡揭晓动画、倒计时环、彩带动效、Web Audio 音效与双场景背景音乐。
 - **工程化**：前端资源 `go:embed` 单文件交付、嵌入式数据库迁移、分页、限流、JWT 短时 WebSocket 票据、优雅关闭、Docker 多阶段构建、单元测试与协议文档。
 - **响应式**：桌面、平板、手机布局均可用；已实测 390px 宽度无横向溢出。
@@ -89,7 +91,7 @@
 
 | 层 | 技术 |
 | --- | --- |
-| 后端 | Go 1.25+、Gin、Gorilla WebSocket、pgx/v5、JWT HS256、bcrypt |
+| 后端 | Go 1.26+、Gin、Gorilla WebSocket、GORM（PostgreSQL）、JWT HS256、bcrypt |
 | 数据库 | PostgreSQL 12+（已在 PostgreSQL 18.7 验证），嵌入式 SQL 迁移 |
 | 前端 | **Vue 3.5.47**、TypeScript、Vite 8.4、Pinia 4.1、Vue Router 5.6 |
 | 前端脚手架 | 官方 `npm create vue@latest`（`create-vue` 3.24，当前官方 Vue CLI；旧的 `@vue/cli` 已停止维护） |
@@ -116,10 +118,11 @@
                          │ ├── REST API / Admin API        │
                          │ ├── WebSocket Hub               │
                          │ │   ├── Room Manager           │
+                         │ │   ├── Practice/Face Modes    │
                          │ │   ├── Game State Machine     │
                          │ │   ├── Voice Signaling        │
                          │ │   └── PCM Relay              │
-                         │ └── Repository (pgxpool)        │
+                         │ └── Repository (GORM)            │
                          └──────────────┬──────────────────┘
                                         │ SQL
                               ┌─────────▼─────────┐
@@ -203,7 +206,7 @@ Browser A ─────── WebRTC P2P Audio ───────► Browse
 
 ### 1. 环境要求
 
-- Go **1.25+**
+- Go **1.26+**
 - Node.js **24+**（`create-vue` 当前要求；本项目在 Node 26 验证）
 - PostgreSQL **12+**
 - 现代浏览器：Chrome / Edge / Safari / Firefox 最新版（语音需要 HTTPS 或 localhost）
@@ -408,7 +411,7 @@ V  M  v  slot  seq(LE)     flags reserved PCM16LE mono
 - 管理员创建/编辑题目时同步维护指纹与 `works.question_count`
 - 公开题库端点绝不返回 `answer_index` / `answer_text` / `explanation`
 
-详见 [DATABASE.md](docs/DATABASE.md)。
+详见 [DATABASE.md](docs/DATABASE.md)。数据访问统一通过 GORM 连接池；迁移仍使用版本化 SQL。
 
 ## 目录结构
 
@@ -428,7 +431,7 @@ wenmo-arena/
 │   │   └── realtime/            # WebSocket Hub、房间、语音中转
 │   ├── modes/                   # 练习/对战共享的出题与判分规则
 │   ├── models/                  # 领域 DTO
-│   ├── store/                   # pgx 数据访问与迁移执行器
+│   ├── store/                   # GORM 数据访问与迁移执行器
 │   ├── auth/ config/ iploc/ mailer/  # 可复用基础服务
 │   └── webui/                   # go:embed 前端构建产物（可选）
 ├── migrations/                  # 嵌入式 SQL 迁移
@@ -633,6 +636,7 @@ IP_DB_MAX_AGE=168h
 - [语音链路](docs/VOICE.md)
 - [数据库结构](docs/DATABASE.md)
 - [部署运维](docs/DEPLOYMENT.md)
+- [Prometheus 监控](docs/PROMETHEUS.md)
 - [Vercel 部署](docs/VERCEL.md)
 - [1panel 数据迁移](backup/README.md)
 

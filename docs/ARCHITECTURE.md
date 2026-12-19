@@ -23,7 +23,7 @@ web/src/features ──> components + composables ──> api/* + stores + lib/s
                                                ▼
                                           store.Store
                                                │
-                                          pgxpool
+                                          GORM / PostgreSQL
                                                │
                                           PostgreSQL
 ```
@@ -42,9 +42,11 @@ web/src/features ──> components + composables ──> api/* + stores + lib/s
 | `internal/modules/system` | 健康检查、公开配置、排行榜、公告 |
 | `internal/modules/realtime` | Hub、Client、Room、游戏状态机、语音信令与中转 |
 | `internal/modes` | 练习/对战共享的抽题条件、题目视图与判分规则 |
+| `internal/gameplay` | 练习/面对面业务服务、极限模式、REST 与 WS 共用逻辑 |
+| `internal/metrics` | Prometheus 注册、HTTP/WS 指标、行为统计导出 |
 | `internal/config` | 读取 `.env` / 环境变量，校验关键配置 |
 | `internal/auth` | bcrypt、JWT 访问令牌、短时 WS 票据、字段校验 |
-| `internal/store` | pgxpool、迁移执行器、用户/题库/对局数据访问 |
+| `internal/store` | GORM 连接、迁移执行器、用户/题库/对局/行为数据访问 |
 | `internal/models` | 领域 DTO 与分页结构 |
 | `migrations` | `embed.FS` 内嵌 SQL 迁移 |
 | `internal/webui` | `go:embed` 内嵌前端构建产物；`SERVE_WEB=false` 时可不用 |
@@ -55,7 +57,7 @@ web/src/features ──> components + composables ──> api/* + stores + lib/s
 ### 2.1 启动顺序
 
 1. `config.Load()`：加载 `.env`，校验 `DATABASE_URL`、JWT 密钥。
-2. `store.New()`：创建 pgxpool 并 Ping。
+2. `store.New()`：通过 GORM 建立 PostgreSQL 连接池并 Ping。
 3. `store.Migrate()`：获取 advisory lock，按文件名执行未应用迁移。
 4. `SeedAdmin()`：管理员不存在时创建，不覆盖已有密码。
 5. 构建 `auth.Service`、`realtime.Hub`、`server.Server`，由 server 注册各业务模块。
@@ -291,3 +293,23 @@ HTTP 客户端拆为 `src/api/client.ts` 与 `auth|catalog|practice|duel|admin` 
 - 增加赛季、ELO、题目正确率统计与错题本；
 - 以对象存储承载头像与题目图片，替换 URL 字段；
 - 把进程内限流迁移到 Redis。
+
+## 11. 数据层与行为分析
+
+- `internal/store` 通过 GORM 建立 PostgreSQL 连接池，迁移用 GORM 事务与
+  `pg_advisory_xact_lock`；复杂查询仍使用 GORM Raw/Exec，新功能可直接使用 `DB`。
+- `activity_events` 记录玩家行为，后台统计 API 读取聚合结果；Prometheus 自定义
+  collector 也在抓取时读取该表，因此无需额外埋点进程。
+- `/metrics` 需要 `METRICS_API_KEY`，支持 `X-API-Key` 与 Bearer；指标包括 HTTP、
+  WebSocket、数据库规模、在线数、行为类型/模式、作答正确率与积分。
+
+## 12. 练习/面对面 WebSocket 与极限模式
+
+- `mode_request`/`mode_result` 复用现有已鉴权 `/ws`，用 `requestId` 关联请求，避免
+  每题新建 HTTP 连接。服务端 `gameplay.Service` 同时供 REST 与 WS 调用。
+- 极限模式由服务端保存 `mode`、`duration_seconds`、`ends_at`、题目过滤配置：
+  - 单人：每答一题在 `practice_sessions.question_ids` 追加下一题；
+  - 面对面：在 `FOR UPDATE` 事务内用 `PickQuestionsTx` 追加下一题并重新计时；
+  - 房间：以总截止时间约束题池，时间到期后结算，不再受固定轮数限制。
+- 超时后由服务端统一结算；WS 响应和页面只负责展示。
+- 前端练习/面对面优先用 `socket.request()`，实时连接不可用时才回退原有 REST。

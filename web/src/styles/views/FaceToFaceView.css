@@ -703,3 +703,12 @@
     font-size: 0.88rem;
   }
 }
+
+.top-timer {
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: #fff2e8;
+  color: #c37645;
+  font-size: 0.65rem;
+  font-weight: 700;
+}

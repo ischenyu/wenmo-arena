@@ -45,6 +45,8 @@ export function useRoom() {
     maxPlayers: 4,
     rounds: 8,
     secondsPerQuestion: 20,
+    mode: 'standard',
+    durationMinutes: 3,
     subject: 'chinese',
     maxLevel: 0,
     workIds: [],
@@ -61,6 +63,16 @@ export function useRoom() {
     return Math.max(0, game.value.deadline - now.value)
   })
   const remainingSec = computed(() => Math.ceil(remainingMs.value / 1000))
+  const extreme = computed(
+    () => game.value?.mode === 'extreme' || room.value?.config?.mode === 'extreme',
+  )
+  const extremeRemainingMs = computed(() =>
+    game.value?.endsAt ? Math.max(0, game.value.endsAt - now.value) : 0,
+  )
+  const extremeLabel = computed(() => {
+    const total = Math.ceil(extremeRemainingMs.value / 1000)
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+  })
   const totalMs = computed(
     () => (game.value?.question?.duration || game.value?.secondsPerQuestion || 20) * 1000,
   )
@@ -93,7 +105,8 @@ export function useRoom() {
     const cfg = room.value?.config
     if (!cfg) return ''
     const workCount = cfg.workIds?.length || 0
-    return `${cfg.rounds} 题 · 每题 ${cfg.secondsPerQuestion}s · ${workCount ? `${workCount} 篇范围` : '全题库'}`
+    const mode = cfg.mode === 'extreme' ? `极限 ${cfg.durationMinutes || 3} 分钟` : `${cfg.rounds} 题`
+    return `${mode} · 每题 ${cfg.secondsPerQuestion}s · ${workCount ? `${workCount} 篇范围` : '全题库'}`
   })
 
   const timerStyle = computed(() => ({
@@ -430,6 +443,8 @@ export function useRoom() {
     lastTick,
     remainingMs,
     remainingSec,
+    extreme,
+    extremeLabel,
     totalMs,
     progress,
     urgent,

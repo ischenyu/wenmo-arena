@@ -57,6 +57,7 @@ type Config struct {
 	IPDBPath          string
 	IPDBURLs          []string
 	IPDBMaxAge        time.Duration
+	MetricsAPIKey     string
 }
 
 // Load 读取 .env（存在时）并构造配置。缺少关键配置时返回可读错误。
@@ -112,7 +113,8 @@ func Load() (*Config, error) {
 			"https://testingcf.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
 			"https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb",
 		}),
-		IPDBMaxAge: envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
+		IPDBMaxAge:    envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
+		MetricsAPIKey: env("METRICS_API_KEY", ""),
 	}
 
 	if isVercel {

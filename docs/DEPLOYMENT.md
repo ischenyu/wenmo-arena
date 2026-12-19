@@ -37,6 +37,7 @@
 | `WEB_DIST` | 空 | 可选：使用外部前端目录；留空则使用二进制内嵌前端 |
 | `SERVE_WEB` | `true` | 设为 `false` 时只提供 API/WS，由 Nginx/CDN 托管前端 |
 | `FRONTEND_BUILD_ID` | 空 | 独立部署时由前端 CI 注入的构建标识 |
+| `METRICS_API_KEY` | 空 | `/metrics` 的 API Key；留空不开放 |
 | `UPLOAD_DIR` | `data/uploads` | 头像上传目录，需可写并持久化 |
 | `GAME_MIN_PLAYERS` | 2 | |
 | `GAME_MAX_PLAYERS` | 6 | |

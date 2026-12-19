@@ -44,6 +44,8 @@ export function useHome() {
     maxPlayers: 4,
     rounds: 8,
     secondsPerQuestion: 20,
+    mode: 'standard',
+    durationMinutes: 3,
     subject: 'chinese',
     maxLevel: 0,
     workIds: [],

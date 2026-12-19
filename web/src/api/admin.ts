@@ -1,5 +1,16 @@
 import { query, request } from './client'
-import type { AdminStats, Announcement, Page, Question, SecurityEvent, User, Work } from '@/types'
+import type {
+  ActivityOverview,
+  AdminStats,
+  Announcement,
+  Page,
+  PlayerActivityDetail,
+  PlayerActivitySummary,
+  Question,
+  SecurityEvent,
+  User,
+  Work,
+} from '@/types'
 
 export const adminApi = {
   stats: () => request<AdminStats>('/admin/stats'),
@@ -50,4 +61,9 @@ export const adminApi = {
     request<Page<User>>(`/admin/users${query(params)}`),
   updateUser: (id: number, payload: { role?: string; status?: string }) =>
     request<User>(`/admin/users/${id}`, { method: 'PATCH', body: payload }),
+  analyticsOverview: () => request<ActivityOverview>('/admin/analytics/overview'),
+  analyticsPlayers: (params: { page?: number; pageSize?: number; search?: string }) =>
+    request<Page<PlayerActivitySummary>>(`/admin/analytics/players${query(params)}`),
+  analyticsPlayer: (id: number, limit = 100) =>
+    request<PlayerActivityDetail>(`/admin/analytics/players/${id}${query({ limit })}`),
 }
