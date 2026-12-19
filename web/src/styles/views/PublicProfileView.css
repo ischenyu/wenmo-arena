@@ -290,3 +290,8 @@
     font-size: 0.85rem;
   }
 }
+
+.public-hero.has-background {
+  background-size: cover;
+  background-position: center;
+}

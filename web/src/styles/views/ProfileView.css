@@ -593,3 +593,12 @@
     display: none;
   }
 }
+
+.upload-bg {
+  cursor: pointer;
+}
+
+.profile-main.has-background {
+  background-size: cover;
+  background-position: center;
+}

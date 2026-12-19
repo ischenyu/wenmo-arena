@@ -6,9 +6,22 @@ export interface MetaStats {
   online: number
 }
 
+export interface ReleaseNote {
+  hash: string
+  short: string
+  date: string
+  subject: string
+  body?: string
+}
+
 export interface PublicConfig {
   appName: string
   version: string
+  buildVersion?: string
+  gitCommit?: string
+  gitCommitShort?: string
+  gitCommitDate?: string
+  releases?: ReleaseNote[]
   buildId: string
   tagline: string
   minPlayers: number

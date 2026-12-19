@@ -196,7 +196,7 @@ onMounted(() => void loadQtypes())
     </div>
     <div v-else class="setting-row">
       <div class="setting-label">
-        <span>极限时长</span>
+        <span>极限时长/分钟</span>
         <small>{{ config.durationMinutes || 3 }} 分钟内无限答题</small>
       </div>
       <div class="segmented">
@@ -208,7 +208,7 @@ onMounted(() => void loadQtypes())
           :disabled="disabled"
           @click="config.durationMinutes = n"
         >
-          {{ n }} 分
+          {{ n }}
         </button>
       </div>
     </div>

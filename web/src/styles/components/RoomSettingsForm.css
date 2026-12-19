@@ -39,7 +39,7 @@
 }
 
 .segmented button {
-  width: 32px;
+  width: 42px;
   height: 28px;
   border-radius: 999px;
   color: var(--muted);

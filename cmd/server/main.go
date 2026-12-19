@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"wenmo-arena/internal/auth"
+	"wenmo-arena/internal/buildinfo"
 	"wenmo-arena/internal/config"
 	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/modules/realtime"
@@ -23,7 +24,11 @@ var version = "dev"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	log.Printf("语文大比拼 %s 启动中...", version)
+	if buildinfo.CommitShort == "unknown" && version != "dev" {
+		buildinfo.Commit = version
+		buildinfo.CommitShort = version
+	}
+	log.Printf("语文大比拼 %s (%s) 启动中...", version, buildinfo.CommitShort)
 
 	cfg, err := config.Load()
 	if err != nil {

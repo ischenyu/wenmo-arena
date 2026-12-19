@@ -27,6 +27,8 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	auth.POST("/forgot-password", h.deps.RateLimit("forgot", 10, time.Hour), h.forgotPassword)
 	auth.POST("/reset-password", h.deps.RateLimit("reset", 20, time.Hour), h.resetPassword)
 	auth.POST("/avatar", h.deps.RequireAuth(), h.uploadAvatar)
+	auth.POST("/background", h.deps.RequireAuth(), h.uploadBackground)
+	auth.DELETE("/background", h.deps.RequireAuth(), h.deleteBackground)
 	auth.GET("/me", h.deps.RequireAuth(), h.me)
 	auth.POST("/logout", h.deps.RequireAuth(), h.logout)
 	auth.POST("/ws-ticket", h.deps.RequireAuth(), h.wsTicket)

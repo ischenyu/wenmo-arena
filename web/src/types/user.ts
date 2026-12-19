@@ -5,6 +5,7 @@ export interface User {
   role: 'player' | 'admin'
   status?: string
   avatar: string
+  background?: string
   ipLocation?: string
   totalScore: number
   gamesPlayed: number
@@ -30,6 +31,7 @@ export interface PublicUser {
   username: string
   nickname: string
   avatar: string
+  background?: string
   ipLocation?: string
   totalScore: number
   gamesPlayed: number
@@ -60,6 +62,7 @@ export interface LeaderboardEntry {
   nickname: string
   username: string
   avatar: string
+  background?: string
   ipLocation?: string
   totalScore: number
   gamesPlayed: number

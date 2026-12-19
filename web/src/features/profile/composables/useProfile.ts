@@ -6,6 +6,7 @@ import { useUIStore } from '@/stores/ui'
 import { useSocketStore } from '@/lib/socket'
 import { sfx, sfxEnabled } from '@/lib/sfx'
 import { musicEnabled, musicPlaying, toggleMusic } from '@/lib/music'
+import { assetURL } from '@/config/server'
 import type { MatchHistory } from '@/types'
 
 export function useProfile() {
@@ -25,6 +26,9 @@ export function useProfile() {
   const emailResending = ref(false)
   const emailSent = ref(false)
   const uploadingAvatar = ref(false)
+  const uploadingBackground = ref(false)
+
+  const backgroundUrl = computed(() => (auth.user?.background ? assetURL(auth.user.background) : ''))
 
   const winRate = computed(() => {
     const played = auth.user?.gamesPlayed || 0
@@ -162,6 +166,36 @@ export function useProfile() {
     }
   }
 
+  async function onBackgroundFile(event: Event) {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    if (!file) return
+    uploadingBackground.value = true
+    try {
+      await api.uploadBackground(file)
+      await auth.refresh()
+      ui.success('主页背景已更新')
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '背景上传失败')
+    } finally {
+      uploadingBackground.value = false
+      input.value = ''
+    }
+  }
+
+  async function removeBackground() {
+    uploadingBackground.value = true
+    try {
+      await api.deleteBackground()
+      await auth.refresh()
+      ui.success('主页背景已移除')
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '背景移除失败')
+    } finally {
+      uploadingBackground.value = false
+    }
+  }
+
   async function logout() {
     await auth.logout()
     await router.push('/login')
@@ -195,6 +229,8 @@ export function useProfile() {
     emailResending,
     emailSent,
     uploadingAvatar,
+    uploadingBackground,
+    backgroundUrl,
     winRate,
     totalCorrect,
     bestScore,
@@ -206,6 +242,8 @@ export function useProfile() {
     verifyEmailCode,
     resendEmailCode,
     onAvatarFile,
+    onBackgroundFile,
+    removeBackground,
     logout,
     sfx,
     sfxEnabled,

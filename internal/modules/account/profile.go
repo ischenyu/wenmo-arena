@@ -57,7 +57,7 @@ func (h *Handler) publicUser(c *gin.Context) {
 	c.JSON(http.StatusOK, models.PublicProfile{
 		User: models.PublicUser{
 			ID: u.ID, Username: u.Username, Nickname: u.Nickname, Avatar: u.Avatar,
-			IPLocation: u.IPLocation, TotalScore: u.TotalScore, GamesPlayed: u.GamesPlayed,
+			Background: u.Background, IPLocation: u.IPLocation, TotalScore: u.TotalScore, GamesPlayed: u.GamesPlayed,
 			Wins: u.Wins, CreatedAt: u.CreatedAt,
 		},
 		History: history,

@@ -110,7 +110,7 @@ const {
             </div>
           </div>
           <div v-else class="field">
-            <label>持续时间</label>
+            <label>持续时间/分钟</label>
             <div class="segmented large">
               <button
                 v-for="n in durationOptions"
@@ -119,7 +119,7 @@ const {
                 :class="{ active: config.durationMinutes === n }"
                 @click="config.durationMinutes = n"
               >
-                {{ n }} 分钟
+                {{ n }}
               </button>
             </div>
           </div>

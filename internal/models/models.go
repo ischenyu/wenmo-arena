@@ -10,6 +10,7 @@ type User struct {
 	Role          string     `json:"role"`
 	Status        string     `json:"status"`
 	Avatar        string     `json:"avatar"`
+	Background    string     `json:"background,omitempty"`
 	LastIP        string     `json:"-"`
 	IPLocation    string     `json:"ipLocation,omitempty"`
 	TotalScore    int64      `json:"totalScore"`
@@ -161,6 +162,7 @@ type PublicUser struct {
 	Username    string    `json:"username"`
 	Nickname    string    `json:"nickname"`
 	Avatar      string    `json:"avatar"`
+	Background  string    `json:"background,omitempty"`
 	IPLocation  string    `json:"ipLocation,omitempty"`
 	TotalScore  int64     `json:"totalScore"`
 	GamesPlayed int       `json:"gamesPlayed"`

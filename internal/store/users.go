@@ -9,13 +9,13 @@ import (
 	"wenmo-arena/internal/models"
 )
 
-const userColumns = `id, username, nickname, role, status, avatar, last_ip, total_score, games_played, wins, created_at, last_login_at, is_guest, COALESCE(email,''), email_verified_at, ban_reason, banned_at`
+const userColumns = `id, username, nickname, role, status, avatar, background, last_ip, total_score, games_played, wins, created_at, last_login_at, is_guest, COALESCE(email,''), email_verified_at, ban_reason, banned_at`
 
 func scanUser(row interface {
 	Scan(dest ...any) error
 }) (models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
+	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar, &u.Background,
 		&u.LastIP, &u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
 		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt)
 	return u, err
@@ -25,7 +25,7 @@ func scanUserWithSecret(row interface {
 	Scan(dest ...any) error
 }) (models.UserWithSecret, error) {
 	var u models.UserWithSecret
-	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar,
+	err := row.Scan(&u.ID, &u.Username, &u.Nickname, &u.Role, &u.Status, &u.Avatar, &u.Background,
 		&u.LastIP, &u.TotalScore, &u.GamesPlayed, &u.Wins, &u.CreatedAt, &u.LastLoginAt, &u.IsGuest,
 		&u.Email, &u.EmailVerified, &u.BanReason, &u.BannedAt, &u.PasswordHash)
 	return u, err
@@ -282,6 +282,11 @@ func (s *Store) AdminStats(ctx context.Context) (models.AdminStats, error) {
 
 func (s *Store) UpdateAvatar(ctx context.Context, userID int64, avatar string) (models.User, error) {
 	u, err := scanUser(s.queryRow(ctx, `UPDATE users SET avatar=$2 WHERE id=$1 RETURNING `+userColumns, userID, avatar))
+	return u, mapErr(err)
+}
+
+func (s *Store) UpdateBackground(ctx context.Context, userID int64, background string) (models.User, error) {
+	u, err := scanUser(s.queryRow(ctx, `UPDATE users SET background=$2 WHERE id=$1 RETURNING `+userColumns, userID, background))
 	return u, mapErr(err)
 }
 

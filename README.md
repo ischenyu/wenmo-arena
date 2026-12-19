@@ -4,7 +4,7 @@
 
 **和朋友一起，把语文玩明白。**
 
-一个可私有化部署的语文、数学、英语、物理、化学、生物六科在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持多学科题库、房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
+一个可私有化部署的语文、数学、英语、物理、化学、生物、地理七科在线联机竞技平台：Go + Gin + PostgreSQL + WebSocket + Vue 3 + TypeScript，支持多学科题库、房间联机答题、选择题/输入题、服务端权威判分、P2P 优先语音、服务器音频中转、题库管理与用户管理。
 
 </div>
 
@@ -37,12 +37,15 @@
 
 - **完整可运行**：登录注册、房间创建/加入/快速匹配、联机答题、实时计分、对局结算、排行榜、历史战绩、管理后台全链路打通。
 - **两种作答方式**：选择题由服务端随机打乱选项；输入题忽略空格与中英文标点，并支持配置多个可接受答案。
-- **多学科题库**：语文、数学、英语、物理、化学、生物六科；练习、面对面 PK、房间联机、题库都支持先选科目和初中/高中级别，高级别自动包含低级别。数学/物理/化学/生物使用按章聚合的外部题库，英语继续保留分级词汇。
+- **个人主页背景**：我的页面可上传主页背景图，公开主页顶部展示；背景仅接受本地上传图片。
+- **构建版本与更新提醒**：构建时注入 Git 提交哈希和历史提交摘要，前端显示当前版本；发现新构建时弹出功能更新说明。
+- **多学科题库**：语文、数学、英语、物理、化学、生物、地理七科；练习、面对面 PK、房间联机、题库都支持先选科目和初中/高中级别，高级别自动包含低级别。数学/物理/化学/生物/地理使用按章聚合的外部题库，英语继续保留分级词汇。
 - **免登录访客模式**：默认直接进入，可创建/加入房间、练习、面对面 PK；访客战绩不落排行榜，登录后自动保存。
 - **单人练习与双栏面对面**：无需等待房间即可自己刷题；面对面 PK 在班级大屏上左右分屏，两位玩家同时答题，无需登录。练习与面对面题目、答案统一走 WebSocket `mode_request`，不再每题发起 POST。
 - **极限模式**：单人、面对面、房间联机均支持 1-10 分钟限时无限答题，服务端倒计时，结束后按累计得分结算。
 - **行为分析与 Prometheus**：记录注册/登录、练习、面对面、房间的细分行为；后台可按玩家查看时间线，`/metrics` 使用 API Key 实时导出 Prometheus 指标。
 - **英语词义选择题**：英语词汇没有原始选项，系统用同级别词义、词性和相似汉字自动生成三个干扰项，服务端判分。
+- **面对面访客对局**：即使双方都是访客，也记录到全局对局统计；访客账号清理后对局主记录仍保留。
 - **服务端权威**：题目 DTO 不向对局客户端暴露答案；判分、计时、连击、速度加成、名次与成绩持久化均在服务端完成。
 - **统一的得分体系**：房间联机、面对面 PK 采用同一套速度/连击计分公式；练习与对局得分都计入账号总得分。
 - **头像上传**：仅支持 JPG/PNG/GIF/WebP 本地上传，不再接受头像外链；所有位置只显示本地上传头像。
@@ -91,7 +94,7 @@
 
 | 层 | 技术 |
 | --- | --- |
-| 后端 | Go 1.26+、Gin、Gorilla WebSocket、GORM（PostgreSQL）、JWT HS256、bcrypt |
+| 后端 | Go 1.27+、Gin、Gorilla WebSocket、GORM（PostgreSQL）、JWT HS256、bcrypt |
 | 数据库 | PostgreSQL 12+（已在 PostgreSQL 18.7 验证），嵌入式 SQL 迁移 |
 | 前端 | **Vue 3.5.47**、TypeScript、Vite 8.4、Pinia 4.1、Vue Router 5.6 |
 | 前端脚手架 | 官方 `npm create vue@latest`（`create-vue` 3.24，当前官方 Vue CLI；旧的 `@vue/cli` 已停止维护） |
@@ -206,7 +209,7 @@ Browser A ─────── WebRTC P2P Audio ───────► Browse
 
 ### 1. 环境要求
 
-- Go **1.26+**
+- Go **1.27+**
 - Node.js **24+**（`create-vue` 当前要求；本项目在 Node 26 验证）
 - PostgreSQL **12+**
 - 现代浏览器：Chrome / Edge / Safari / Firefox 最新版（语音需要 HTTPS 或 localhost）
@@ -278,7 +281,8 @@ make build
 1. 构建 Vue 前端；
 2. 把 `web/dist` 同步到 `internal/webui/dist`；
 3. 通过 `go:embed` 把 HTML、JS、CSS、音频、AudioWorklet 全部嵌入 Go 二进制；
-4. 生成 `bin/wenmo-arena`。
+4. 通过 `scripts/git_build_info.py` 读取最近 Git 提交与提交哈希，注入构建信息；
+5. 生成 `bin/wenmo-arena`。
 
 因此部署时**只需要一个二进制和 `.env`**，不需要携带 `web/dist`。可以用下面的方式验证：
 
@@ -395,10 +399,10 @@ V  M  v  slot  seq(LE)     flags reserved PCM16LE mono
 
 ## 题库与数据库
 
-当前数据库（2026-12-13）有 **539 部作品 / 25,714 道题**，覆盖语文、数学、英语、物理、化学、生物六科：
+当前数据库（2026-12-19）有 **585 部作品 / 26,426 道题**，覆盖语文、数学、英语、物理、化学、生物、地理七科：
 
 - 原有语文题库（69 部作品、2,714 题）和英语分级词汇（7 部作品、14,624 题）继续保留；
-- 从 `cn-math-taxonomy` 导入初中及以上题目 **8,376 道**，按「学科 + 章」聚合为 463 部作品；
+- 从 `cn-math-taxonomy` 导入初中及以上题目 **9,088 道**，按「学科 + 章」聚合为 509 部作品；
 - `works`：作品/章；`questions`：题目、选项、答案、解析、图形、指纹
 - 新增业务表：`users`、`matches`、`match_players`、`match_answers`
 - 新增列（不破坏导入）：`difficulty`、`status`、`source`、`created_by`、`updated_at`、`answer_accept`、
@@ -626,7 +630,7 @@ IP_DB_MAX_AGE=168h
 - [backup/wenmo-arena-20261210.sql](backup/wenmo-arena-20261210.sql)（历史版本）
 - [backup/wenmo-arena-20261209.sql](backup/wenmo-arena-20261209.sql)（历史版本）
 
-包含表结构、迁移记录（0001–0009）、正式账号与临时访客、六科题库、对局和公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可；头像文件需另外复制 `UPLOAD_DIR/avatars/`。详细步骤见 [backup/README.md](backup/README.md)。
+包含表结构、迁移记录（0001–0014）、正式账号与临时访客、七科题库、对局和公告。1panel 中新建 PostgreSQL 数据库后直接导入 `latest.sql`，把 `.env` 的 `DATABASE_URL` 指向新库即可；头像文件需另外复制 `UPLOAD_DIR/avatars/`。详细步骤见 [backup/README.md](backup/README.md)。
 
 ## 文档索引
 

@@ -1,5 +1,6 @@
 SHELL := /bin/bash
 VERSION ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo 1.2.0)
+GIT_BUILD_LDFLAGS := $(shell python3 scripts/git_build_info.py --format ldflags 2>/dev/null)
 BINARY := bin/wenmo-arena
 
 .PHONY: help setup dev-server dev-web build build-web build-server build-linux-amd64 test lint fmt vet check docker-build docker-up docker-down clean
@@ -34,14 +35,14 @@ build-web:
 
 build-server:
 	mkdir -p bin
-	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o $(BINARY) ./cmd/server
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION) $(GIT_BUILD_LDFLAGS)" -o $(BINARY) ./cmd/server
 
 build: build-web build-server
 	@echo "构建完成：$(BINARY)（前端已嵌入二进制）"
 
 build-linux-amd64: build-web
 	mkdir -p bin
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o bin/wenmo-arena-linux-amd64 ./cmd/server
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION) $(GIT_BUILD_LDFLAGS)" -o bin/wenmo-arena-linux-amd64 ./cmd/server
 	@echo "构建完成：bin/wenmo-arena-linux-amd64"
 
 test:

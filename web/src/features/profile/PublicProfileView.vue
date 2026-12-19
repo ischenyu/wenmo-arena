@@ -3,6 +3,7 @@ import PlayerAvatar from '@/components/user/PlayerAvatar.vue'
 import MatchHistoryList from './components/MatchHistoryList.vue'
 import AchievementsPanel from './components/AchievementsPanel.vue'
 import { usePublicProfile } from './composables/usePublicProfile'
+import { assetURL } from '@/config/server'
 
 const {
   profile,
@@ -41,7 +42,19 @@ const {
       </div>
 
       <template v-else>
-        <header class="public-hero panel">
+        <header
+          class="public-hero panel"
+          :class="{ 'has-background': user.background }"
+          :style="
+            user.background
+              ? {
+                  backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.66)), url(${assetURL(user.background)})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }
+              : undefined
+          "
+        >
           <span class="hero-mark">文</span>
           <PlayerAvatar
             :id="user.id"

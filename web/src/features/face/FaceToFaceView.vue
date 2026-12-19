@@ -100,6 +100,7 @@ const {
               <PlayerAvatar
                 :id="auth.user?.id"
                 :nickname="auth.user?.nickname"
+                :avatar="auth.user?.avatar"
                 :size="54"
                 :ring="false"
               />

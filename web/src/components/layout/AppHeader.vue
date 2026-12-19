@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSocketStore } from '@/lib/socket'
@@ -18,6 +18,9 @@ const router = useRouter()
 const scrolled = ref(false)
 const userOpen = ref(false)
 const mobileOpen = ref(false)
+const currentBuild = computed(
+  () => app.config?.gitCommitShort || app.config?.buildVersion || app.config?.version || 'dev',
+)
 const headerRef = ref<HTMLElement | null>(null)
 
 const nav = [
@@ -87,6 +90,9 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="header-right">
+        <span class="build-chip" :title="`当前构建版本 ${app.config?.gitCommit || currentBuild}`">
+          v{{ currentBuild }}
+        </span>
         <div
           class="connection"
           :class="[socket.status, { practice: !app.realtimeEnabled }]"

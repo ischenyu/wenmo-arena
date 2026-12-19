@@ -72,7 +72,7 @@ Content-Type: application/json
 
 应用名称、人数/题量默认值、STUN 列表、音乐地址、服务端时间，以及 `realtimeEnabled`（是否启用在线房间/WS/语音）和 `deployment`（`selfhosted` / `vercel`）。
 
-响应还包含 `version`（后端构建版本）与 `buildId`（由前端 `index.html` 计算出的构建标识）。前端用 `buildId` 判断是否已加载最新静态资源；该接口返回 `Cache-Control: no-store`。
+响应还包含 `version`、`buildVersion`、`gitCommit`、`gitCommitShort`、`gitCommitDate`、`releases`（由构建时 Git 历史生成的更新记录）与 `buildId`（前端 `index.html` 构建标识）。前端用 `gitCommitShort` 显示当前构建版本，并在首次看到新提交时弹出功能更新；`buildId` 仍用于静态资源版本刷新。该接口返回 `Cache-Control: no-store`。
 
 ### GET `/api/users/:id`
 
@@ -85,6 +85,7 @@ Content-Type: application/json
     "username": "baba",
     "nickname": "老叟戏顽童",
     "avatar": "",
+    "background": "",
     "totalScore": 7424,
     "gamesPlayed": 4,
     "wins": 3,
@@ -473,11 +474,15 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 
 服务端用行锁处理并发提交，两位玩家可以真正同时作答。`POST /api/practice`、`/api/face-to-face`、`/api/face-to-face/local` 可带 `subject` 与 `maxLevel`；房间配置也包含同名字段。返回最新的 `host` / `guest` 两侧题目、比分，以及本次 `reveal`（正确答案与解析）。
 
-全部题目答完后返回 `status: "finished"` 与 `standings`。访客对战不写入排行榜，并在结束后清理。
+全部题目答完后返回 `status: "finished"` 与 `standings`。访客仍会计入全局对局记录（`matches`），但不会进入排行榜；访客账号清理后对局主记录保留。
 
 ### POST `/api/auth/avatar`
 
 登录用户上传头像，`multipart/form-data` 字段名 `avatar`，最大 2MB。支持 JPG/PNG/GIF/WebP，保存到 `UPLOAD_DIR/avatars/`，返回新的 `/uploads/avatars/...` 地址。
+
+### POST `/api/auth/background`
+
+正式账号上传公开主页背景，`multipart/form-data` 字段名 `background`，最大 5MB。支持 JPG/PNG/GIF/WebP，保存到 `UPLOAD_DIR/backgrounds/`。`DELETE /api/auth/background` 清除背景。
 
 ### POST `/api/face-to-face/:matchId/ready`
 

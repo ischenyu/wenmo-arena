@@ -4,6 +4,10 @@ services:
       context: .
       args:
         VERSION: ${VERSION:-docker}
+        BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
+        BUILD_COMMIT_SHORT: ${BUILD_COMMIT_SHORT:-unknown}
+        BUILD_COMMIT_DATE: ${BUILD_COMMIT_DATE:-}
+        BUILD_RELEASES_B64: ${BUILD_RELEASES_B64:-}
     image: wenmo-arena:latest
     container_name: wenmo-arena
     restart: unless-stopped

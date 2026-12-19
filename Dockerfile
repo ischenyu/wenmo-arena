@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 ARG NODE_VERSION=24-alpine
-ARG GO_VERSION=1.26-alpine
+ARG GO_VERSION=1.27-alpine
 
 FROM node:${NODE_VERSION} AS web
 WORKDIR /src/web
@@ -17,7 +17,11 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./internal/webui/dist
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/wenmo-arena ./cmd/server
+ARG BUILD_COMMIT=unknown
+ARG BUILD_COMMIT_SHORT=unknown
+ARG BUILD_COMMIT_DATE=
+ARG BUILD_RELEASES_B64=
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X wenmo-arena/internal/buildinfo.Commit=${BUILD_COMMIT} -X wenmo-arena/internal/buildinfo.CommitShort=${BUILD_COMMIT_SHORT} -X wenmo-arena/internal/buildinfo.CommitDate=${BUILD_COMMIT_DATE} -X wenmo-arena/internal/buildinfo.ReleasesBase64=${BUILD_RELEASES_B64}" -o /out/wenmo-arena ./cmd/server
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata wget \

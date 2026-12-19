@@ -21,6 +21,12 @@ export const authApi = {
     form.append('avatar', file)
     return upload<{ user: User; avatar: string }>('/auth/avatar', form, '头像上传失败')
   },
+  uploadBackground: (file: File) => {
+    const form = new FormData()
+    form.append('background', file)
+    return upload<{ user: User; background: string }>('/auth/background', form, '背景上传失败')
+  },
+  deleteBackground: () => request<{ user: User }>('/auth/background', { method: 'DELETE' }),
   bindEmail: (payload: { email: string; password: string }) =>
     request<{ user: User; verificationSent: boolean }>('/auth/email', {
       method: 'PATCH',

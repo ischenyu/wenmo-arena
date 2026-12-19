@@ -7,6 +7,7 @@ import EmailReminder from '@/components/notices/EmailReminder.vue'
 import GuestNotice from '@/components/notices/GuestNotice.vue'
 import MusicPlayer from '@/components/media/MusicPlayer.vue'
 import ToastStack from '@/components/common/ToastStack.vue'
+import ReleaseNotesModal from '@/components/common/ReleaseNotesModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useRoomStore } from '@/stores/room'
@@ -38,6 +39,31 @@ const showConnectionBanner = computed(
 )
 const showRejoin = computed(() => auth.isLoggedIn && room.room && route.name !== 'room')
 const duplicateHint = ref(false)
+const releaseOpen = ref(false)
+const releaseNotes = computed(() => app.config?.releases || [])
+const currentBuild = computed(
+  () => app.config?.gitCommitShort || app.config?.buildVersion || app.config?.version || 'dev',
+)
+
+function maybeShowReleaseNotes() {
+  if (!app.config?.gitCommitShort || !releaseNotes.value.length) return
+  try {
+    const seen = localStorage.getItem('wenmo.release.seen')
+    if (seen === app.config.gitCommitShort) return
+    releaseOpen.value = true
+  } catch {
+    /* 隐私模式禁用 localStorage 时不弹更新 */
+  }
+}
+
+function closeReleaseNotes() {
+  releaseOpen.value = false
+  try {
+    if (app.config?.gitCommitShort) localStorage.setItem('wenmo.release.seen', app.config.gitCommitShort)
+  } catch {
+    /* ignore */
+  }
+}
 
 function closeDuplicateWindow() {
   window.close()
@@ -128,6 +154,7 @@ onMounted(async () => {
   window.addEventListener('wenmo:auth-expired', handleAuthExpired)
   await app.load()
   applyBuildId(app.config?.buildId)
+  maybeShowReleaseNotes()
   await auth.init()
   room.init()
   voice.init()
@@ -210,6 +237,12 @@ onBeforeUnmount(() => {
   </Transition>
 
   <MusicPlayer v-if="!route.meta.hideMusic" />
+  <ReleaseNotesModal
+    :open="releaseOpen"
+    :releases="releaseNotes"
+    :current="currentBuild"
+    @close="closeReleaseNotes"
+  />
   <ToastStack />
 
   <Transition name="fade">

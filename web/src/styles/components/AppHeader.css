@@ -338,3 +338,19 @@
     font-size: 0.82rem;
   }
 }
+
+.build-chip {
+  padding: 0.25rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.52rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .build-chip {
+    display: none;
+  }
+}

@@ -484,9 +484,6 @@ func (s *Service) persistFace(ctx context.Context, m *models.FaceMatch) error {
 	if err != nil {
 		return err
 	}
-	if host.IsGuest && guest.IsGuest {
-		return nil
-	}
 	hostRank, guestRank := 1, 2
 	if m.GuestScore > m.HostScore || (m.GuestScore == m.HostScore && m.GuestCorrect > m.HostCorrect) {
 		hostRank, guestRank = 2, 1

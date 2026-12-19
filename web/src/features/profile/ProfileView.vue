@@ -19,6 +19,8 @@ const {
   emailResending,
   emailSent,
   uploadingAvatar,
+  uploadingBackground,
+  backgroundUrl,
   winRate,
   totalCorrect,
   bestScore,
@@ -30,6 +32,8 @@ const {
   verifyEmailCode,
   resendEmailCode,
   onAvatarFile,
+  onBackgroundFile,
+  removeBackground,
   logout,
   sfx,
   sfxEnabled,
@@ -43,7 +47,19 @@ const {
   <div class="page profile-page">
     <div class="container">
       <header class="profile-head">
-        <div class="profile-main panel">
+        <div
+          class="profile-main panel"
+          :class="{ 'has-background': backgroundUrl }"
+          :style="
+            backgroundUrl
+              ? {
+                  backgroundImage: `linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.72)), url(${backgroundUrl})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }
+              : undefined
+          "
+        >
           <div class="profile-bg-mark">文</div>
           <div class="avatar-area">
             <PlayerAvatar
@@ -79,6 +95,24 @@ const {
             </p>
             <div class="profile-actions">
               <button type="button" class="btn btn-sm btn-ghost" @click="openEdit">编辑昵称</button>
+              <label v-if="auth.isMember" class="btn btn-sm btn-ghost upload-bg">
+                {{ uploadingBackground ? '上传中…' : '上传主页背景' }}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  hidden
+                  @change="onBackgroundFile"
+                />
+              </label>
+              <button
+                v-if="auth.isMember && backgroundUrl"
+                type="button"
+                class="btn btn-sm btn-ghost"
+                :disabled="uploadingBackground"
+                @click="removeBackground"
+              >
+                移除背景
+              </button>
               <RouterLink
                 v-if="auth.isMember && auth.user?.id"
                 :to="`/users/${auth.user.id}`"

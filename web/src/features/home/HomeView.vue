@@ -281,6 +281,7 @@ const {
               <PlayerAvatar
                 :id="entry.userId"
                 :nickname="entry.nickname"
+                :avatar="entry.avatar"
                 :size="34"
                 :ring="false"
               />

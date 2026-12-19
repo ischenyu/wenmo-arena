@@ -88,6 +88,7 @@ works 1 ───────< questions
 | role | TEXT | 默认 player | `player` / `admin` |
 | status | TEXT | 默认 active | `active` / `disabled` |
 | avatar | TEXT | 默认 '' | 本地上传头像地址（`/uploads/avatars/...`） |
+| background | TEXT | 默认 '' | 本地上传公开主页背景（`/uploads/backgrounds/...`） |
 | last_ip | TEXT | 默认 '' | 最近一次请求 IP，仅服务端使用 |
 | total_score | BIGINT | 默认 0 | 累计积分 |
 | games_played | INTEGER | 默认 0 | 累计对局 |

@@ -23,6 +23,7 @@ SUBJECTS = {
     "physics": ("物理", "物"),
     "chemistry": ("化学", "化"),
     "biology": ("生物", "生"),
+    "geography": ("地理", "地"),
 }
 TYPE_LABELS = {
     "choice": "选择题",

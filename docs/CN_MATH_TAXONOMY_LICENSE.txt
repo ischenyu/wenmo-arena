@@ -10,7 +10,7 @@ License text: https://creativecommons.org/licenses/by-nc/4.0/
 
 This project imports a modified subset of the upstream question bank:
 
-- only Chinese, Mathematics, English, Physics, Chemistry and Biology;
+- only Chinese, Mathematics, English, Physics, Chemistry, Biology and Geography;
 - only grade 7 and above (junior high and senior high);
 - grouped into chapter-level works;
 - mapped to this project's works/questions schema;

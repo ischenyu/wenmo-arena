@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"wenmo-arena/internal/buildinfo"
 	"wenmo-arena/internal/config"
 	"wenmo-arena/internal/httpx"
 )
@@ -31,6 +32,11 @@ func (h *Handler) publicConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"appName":             "语文大比拼",
 		"version":             cfg.BuildVersion,
+		"buildVersion":        cfg.BuildVersion,
+		"gitCommit":           buildinfo.Commit,
+		"gitCommitShort":      buildinfo.CommitShort,
+		"gitCommitDate":       buildinfo.CommitDate,
+		"releases":            buildinfo.Releases(),
 		"buildId":             h.deps.BuildID,
 		"tagline":             "和朋友一起，把语文玩明白",
 		"minPlayers":          cfg.GameMinPlayers,
