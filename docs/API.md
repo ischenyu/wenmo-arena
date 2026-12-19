@@ -18,7 +18,7 @@ Content-Type: application/json
 ```json
 {
   "items": [],
-  "total": 25714,
+  "total": 26426,
   "page": 1,
   "pageSize": 20
 }
@@ -38,8 +38,8 @@ Content-Type: application/json
 
 ```json
 {
-  "works": 539,
-  "questions": 25714,
+  "works": 585,
+  "questions": 26426,
   "players": 12,
   "matches": 345,
   "online": 3
@@ -506,7 +506,7 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 ### GET `/api/admin/stats`
 
 ```json
-{ "users": 15, "works": 539, "questions": 25714, "matches": 22, "activeToday": 4 }
+{ "users": 15, "works": 585, "questions": 26426, "matches": 22, "activeToday": 4 }
 ```
 
 ### 作品

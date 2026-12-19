@@ -7,12 +7,12 @@
 - 驱动：GORM + `gorm.io/driver/postgres`（底层 pgx）；GORM Raw/Exec 承载复杂查询
 - 迁移：`migrations/*.sql`，由服务启动时执行，记录在 `schema_migrations`
 
-现有题库数据：
+现有题库数据（2026-12-19）：
 
 | 项目 | 数量 |
 | --- | --- |
-| `works` | 539 |
-| `questions` | 25714 |
+| `works` | 585 |
+| `questions` | 26426 |
 
 导入脚本生成的 `works` / `questions` 表结构保持兼容；应用只通过迁移追加列与业务表。
 

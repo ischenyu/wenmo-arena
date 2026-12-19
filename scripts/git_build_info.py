@@ -17,7 +17,7 @@ def git(*args: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--format", choices=["ldflags", "json"], default="ldflags")
+    parser.add_argument("--format", choices=["ldflags", "json", "releases-b64"], default="ldflags")
     args = parser.parse_args()
     commit = git("rev-parse", "HEAD")
     short = git("rev-parse", "--short", "HEAD")
@@ -43,6 +43,9 @@ def main() -> None:
     ).decode()
     if args.format == "json":
         print(json.dumps({"commit": commit, "short": short, "date": date, "releases": releases}, ensure_ascii=False, indent=2))
+        return
+    if args.format == "releases-b64":
+        print(releases_b64)
         return
     print(
         f"-X wenmo-arena/internal/buildinfo.Commit={commit} "

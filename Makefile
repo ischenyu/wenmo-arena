@@ -1,6 +1,10 @@
 SHELL := /bin/bash
 VERSION ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo 1.2.0)
 GIT_BUILD_LDFLAGS := $(shell python3 scripts/git_build_info.py --format ldflags 2>/dev/null)
+BUILD_COMMIT := $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
+BUILD_COMMIT_SHORT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+BUILD_COMMIT_DATE := $(shell git show -s --format=%cI HEAD 2>/dev/null)
+BUILD_RELEASES_B64 := $(shell python3 scripts/git_build_info.py --format releases-b64 2>/dev/null)
 BINARY := bin/wenmo-arena
 
 .PHONY: help setup dev-server dev-web build build-web build-server build-linux-amd64 test lint fmt vet check docker-build docker-up docker-down clean
@@ -62,10 +66,11 @@ vet:
 check: vet test lint
 
 docker-build:
-	docker compose build
+	docker compose build --build-arg VERSION=$(VERSION) --build-arg BUILD_COMMIT=$(BUILD_COMMIT) --build-arg BUILD_COMMIT_SHORT=$(BUILD_COMMIT_SHORT) --build-arg BUILD_COMMIT_DATE=$(BUILD_COMMIT_DATE) --build-arg BUILD_RELEASES_B64=$(BUILD_RELEASES_B64)
 
 docker-up:
-	docker compose up -d --build
+	$(MAKE) docker-build
+	docker compose up -d --no-build
 
 docker-down:
 	docker compose down
