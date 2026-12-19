@@ -237,6 +237,7 @@ func (r *Room) finishQuestion(gen int) {
 	mq := g.Questions[g.Index]
 	now := time.Now()
 	results := make([]AnswerResult, 0, len(r.players))
+	activityEvents := make([]models.ActivityEvent, 0, len(r.players))
 	durationMS := g.Seconds * 1000
 	for _, p := range r.players {
 		sub, ok := g.Answers[p.User.ID]
@@ -270,6 +271,14 @@ func (r *Room) finishQuestion(gen int) {
 				p.Streak = 0
 			}
 			p.TotalElapsedMS += sub.ElapsedMS
+			uid := p.User.ID
+			qid := mq.Question.ID
+			ok := correct
+			points := res.Points
+			activityEvents = append(activityEvents, models.ActivityEvent{
+				UserID: &uid, EventType: "room_answer", Mode: r.cfg.Mode, Subject: r.cfg.Subject,
+				QuestionID: &qid, Correct: &ok, Points: points,
+			})
 			g.Records = append(g.Records, store.MatchAnswerRecord{
 				UserID: p.User.ID, QuestionID: mq.Question.ID, Answer: res.AnswerText,
 				Correct: correct, ElapsedMS: sub.ElapsedMS, Points: res.Points,
@@ -297,6 +306,17 @@ func (r *Room) finishQuestion(gen int) {
 	scores := r.playerViewsLocked()
 	index := g.Index + 1
 	r.mu.Unlock()
+	if len(activityEvents) > 0 {
+		events := activityEvents
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			for i := range events {
+				events[i].IP = ""
+				_ = r.hub.store.RecordActivity(ctx, events[i])
+			}
+		}()
+	}
 
 	r.broadcastJSON(TypeQuestionOver, QuestionResultPayload{Index: index, Reveal: reveal, Scores: scores})
 	r.broadcastState()
@@ -358,8 +378,12 @@ func (r *Room) finishGame() {
 			Rank: i + 1, Won: p.User.ID == winnerID,
 		})
 	}
+	questionCount := len(g.Questions)
+	if g.Extreme {
+		questionCount = g.Index + 1
+	}
 	payload := GameOverPayload{
-		MatchID: g.MatchID, Standings: standings, QuestionCount: len(g.Questions),
+		MatchID: g.MatchID, Standings: standings, QuestionCount: questionCount,
 		StartedAt: g.StartedAt.UnixMilli(), EndedAt: nowMS(), Winners: winners,
 	}
 	guestMatch := false
@@ -371,7 +395,7 @@ func (r *Room) finishGame() {
 	}
 	record := store.MatchRecord{
 		ID: g.MatchID, RoomCode: r.code, HostUserID: r.hostID,
-		QuestionCount: len(g.Questions), SecondsPerQuestion: g.Seconds,
+		QuestionCount: questionCount, SecondsPerQuestion: g.Seconds,
 		Config: r.cfg, StartedAt: g.StartedAt, EndedAt: time.Now(),
 		Players: players, Answers: g.Records,
 	}

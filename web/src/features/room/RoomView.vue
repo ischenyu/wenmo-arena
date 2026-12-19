@@ -347,7 +347,9 @@ const {
           <aside class="score-side">
             <div class="score-head">
               <span class="eyebrow">实时比分</span>
-              <span class="round-count">{{ game.index }} / {{ game.total }}</span>
+              <span class="round-count">{{
+                extreme ? '极限挑战' : `${game.index} / ${game.total}`
+              }}</span>
             </div>
             <div class="score-list">
               <div
@@ -390,11 +392,11 @@ const {
           <section class="question-stage">
             <div class="question-topbar">
               <div class="q-progress">
-                <span>第 {{ game.index }} 题</span>
-                <div class="q-progress-line">
+                <span>{{ extreme ? `极限挑战 · 第 ${game.index} 题` : `第 ${game.index} 题` }}</span>
+                <div v-if="!extreme" class="q-progress-line">
                   <i :style="{ width: `${(game.index / game.total) * 100}%` }" />
                 </div>
-                <span class="q-total">共 {{ game.total }} 题</span>
+                <span class="q-total">{{ extreme ? '限时无限答题' : `共 ${game.total} 题` }}</span>
               </div>
               <div class="timer-wrap" :class="{ urgent, reveal: phase === 'reveal' }">
                 <div class="timer-ring" :style="timerStyle">

@@ -616,7 +616,6 @@ func (h *Hub) submitAnswer(c *Client, req answerRequest) {
 		c.sendError("answer_failed", err.Error())
 		return
 	}
-	h.recordActivity(c, "room_answer", room.cfg.Subject, room.cfg.Mode, nil)
 	c.SendJSON(TypeAnswerAck, AnswerAckPayload{Accepted: true, ServerNow: nowMS()})
 }
 
