@@ -24,7 +24,7 @@ const subjectQtypes = ref<string[]>(props.qtypes)
 const playerOptions = computed(() =>
   Array.from({ length: props.maxPlayers - props.minPlayers + 1 }, (_, i) => props.minPlayers + i),
 )
-const durationOptions = [1, 2, 3, 5, 10]
+const durationOptions = Array.from({ length: 10 }, (_, index) => index + 1)
 const difficulties = [
   { value: 1, label: '简单' },
   { value: 2, label: '中等' },

@@ -56,7 +56,7 @@ export function useFace() {
     durationMinutes: 3,
   })
   const roundOptions = [4, 6, 8, 10]
-  const durationOptions = [1, 2, 3, 5, 10]
+  const durationOptions = Array.from({ length: 10 }, (_, index) => index + 1)
   const endsAt = ref(0)
   const remainingMs = ref(0)
   let clockTimer: number | undefined
