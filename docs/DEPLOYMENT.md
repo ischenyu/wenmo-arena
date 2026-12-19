@@ -17,7 +17,7 @@
 | `APP_ENV` | development | production 时强制 Gin release 与 JWT 长度 |
 | `SERVER_ADDR` | `:8080` | 监听地址；本地 `.env` 使用 `:8088` |
 | `DATABASE_URL` | — | **必填**，PostgreSQL 连接串 |
-| `DB_MAX_CONNS` | 20 | pgxpool 最大连接 |
+| `DB_MAX_CONNS` | 20 | GORM 连接池最大连接 |
 | `AUTO_MIGRATE` | true | 启动时执行迁移 |
 | `JWT_SECRET` | 开发默认 | 生产必填，≥32 字符 |
 | `TOKEN_TTL` | `168h` | 登录令牌有效期 |

@@ -4,7 +4,7 @@
 
 - 数据库：PostgreSQL 12+（本次在 PostgreSQL 18.7 验证）
 - 默认 schema：`public`
-- 驱动：`github.com/jackc/pgx/v5` + `pgxpool`
+- 驱动：GORM + `gorm.io/driver/postgres`（底层 pgx）；GORM Raw/Exec 承载复杂查询
 - 迁移：`migrations/*.sql`，由服务启动时执行，记录在 `schema_migrations`
 
 现有题库数据：
