@@ -108,6 +108,10 @@ func (l *rateLimiter) allow(key string, limit int, window time.Duration) bool {
 
 func (d *Deps) RateLimit(scope string, limit int, window time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if d.IsLoadTestExempt(c) {
+			c.Next()
+			return
+		}
 		if !d.limiter.allow(scope+":"+c.ClientIP(), limit, window) {
 			Abort(c, http.StatusTooManyRequests, "操作过于频繁，请稍后再试")
 			return

@@ -190,7 +190,7 @@ func (c *Client) ReadPump() {
 			}
 			c.hub.handleVoiceFrame(c, data)
 		case websocket.TextMessage:
-			if !c.msgWindow.allow(80, 2*time.Second) {
+			if !c.loadTestExempt() && !c.msgWindow.allow(80, 2*time.Second) {
 				c.sendError("rate_limit", "操作过于频繁，请稍后再试")
 				continue
 			}
@@ -232,6 +232,13 @@ func (c *Client) WritePump() {
 	}
 }
 
+func (c *Client) loadTestExempt() bool {
+	return c.hub != nil && c.hub.loadTestExempt(c.user.ID, c.user.Username, c.ip)
+}
+
 func (c *Client) checkChatRate() bool {
+	if c.loadTestExempt() {
+		return true
+	}
 	return c.chatWindow.allow(4, 2*time.Second)
 }

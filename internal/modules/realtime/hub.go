@@ -63,6 +63,10 @@ func NewHub(cfg *config.Config, st *store.Store, authSvc *auth.Service, geo *ipl
 
 func (h *Hub) SetMetrics(m *metrics.Metrics) { h.metrics = m }
 
+func (h *Hub) loadTestExempt(userID int64, username, ip string) bool {
+	return h.cfg.IsLoadTestExemptIP(ip) || h.cfg.IsLoadTestExemptAccount(userID, username)
+}
+
 func (h *Hub) StartBackground(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
 	h.backgroundCancel = cancel

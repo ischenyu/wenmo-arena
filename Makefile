@@ -7,7 +7,7 @@ BUILD_COMMIT_DATE := $(shell git show -s --format=%cI HEAD 2>/dev/null)
 BUILD_RELEASES_B64 := $(shell python3 scripts/git_build_info.py --format releases-b64 2>/dev/null)
 BINARY := bin/wenmo-arena
 
-.PHONY: help setup dev-server dev-web build build-web build-server build-linux-amd64 test lint fmt vet check docker-build docker-up docker-down clean
+.PHONY: help setup dev-server dev-web build build-web build-server build-linux-amd64 test lint fmt vet check docker-build docker-up docker-down clean loadtest
 
 help:
 	@echo "语文大比拼 · 常用命令"
@@ -18,7 +18,7 @@ help:
 	@echo "  make build-linux-amd64  构建 x86_64 Linux 静态二进制"
 	@echo "  make test         Go 单元测试 + 前端类型检查"
 	@echo "  make check        类型检查、lint、Go vet 与测试"
-	@echo "  make docker-up    构建并启动 Docker Compose"
+	@echo "  make loadtest     运行混合 API / WebSocket 压测（LOADTEST_ARGS 传参数）"
 	@echo "  make clean        清理构建产物"
 
 setup:
@@ -64,6 +64,9 @@ vet:
 	go vet ./...
 
 check: vet test lint
+
+loadtest:
+	go run ./cmd/loadtest $(LOADTEST_ARGS)
 
 docker-build:
 	docker compose build --build-arg VERSION=$(VERSION) --build-arg BUILD_COMMIT=$(BUILD_COMMIT) --build-arg BUILD_COMMIT_SHORT=$(BUILD_COMMIT_SHORT) --build-arg BUILD_COMMIT_DATE=$(BUILD_COMMIT_DATE) --build-arg BUILD_RELEASES_B64=$(BUILD_RELEASES_B64)

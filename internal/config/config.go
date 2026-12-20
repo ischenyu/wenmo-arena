@@ -14,50 +14,52 @@ import (
 // Config 是服务端的完整运行配置。所有配置项都可由环境变量覆盖，
 // 开发环境可直接放在项目根目录的 .env 中。
 type Config struct {
-	Env               string
-	BuildVersion      string
-	Addr              string
-	DatabaseURL       string
-	DBMaxConns        int32
-	AutoMigrate       bool
-	SeedAdmin         bool
-	AdminUsername     string
-	AdminPassword     string
-	AdminNickname     string
-	JWTSecret         string
-	TokenTTL          time.Duration
-	WSTicketTTL       time.Duration
-	AllowedOrigins    []string
-	TrustedProxies    []string
-	WebDist           string
-	ServeWeb          bool
-	FrontendBuildID   string
-	GameMinPlayers    int
-	GameMaxPlayers    int
-	DefaultRounds     int
-	DefaultSeconds    int
-	STUNURLs          []string
-	TURNURL           string
-	TURNUsername      string
-	TURNCredential    string
-	ServerTimeZone    string
-	MaxUploadBytes    int64
-	VoiceFrameMaxLen  int
-	RealtimeEnabled   bool
-	Vercel            bool
-	AppBaseURL        string
-	SMTPHost          string
-	SMTPPort          int
-	SMTPTLS           bool
-	SMTPUsername      string
-	SMTPPassword      string
-	MailFrom          string
-	UploadDir         string
-	IPLocationEnabled bool
-	IPDBPath          string
-	IPDBURLs          []string
-	IPDBMaxAge        time.Duration
-	MetricsAPIKey     string
+	Env                    string
+	BuildVersion           string
+	Addr                   string
+	DatabaseURL            string
+	DBMaxConns             int32
+	AutoMigrate            bool
+	SeedAdmin              bool
+	AdminUsername          string
+	AdminPassword          string
+	AdminNickname          string
+	JWTSecret              string
+	TokenTTL               time.Duration
+	WSTicketTTL            time.Duration
+	AllowedOrigins         []string
+	TrustedProxies         []string
+	WebDist                string
+	ServeWeb               bool
+	FrontendBuildID        string
+	GameMinPlayers         int
+	GameMaxPlayers         int
+	DefaultRounds          int
+	DefaultSeconds         int
+	STUNURLs               []string
+	TURNURL                string
+	TURNUsername           string
+	TURNCredential         string
+	ServerTimeZone         string
+	MaxUploadBytes         int64
+	VoiceFrameMaxLen       int
+	RealtimeEnabled        bool
+	Vercel                 bool
+	AppBaseURL             string
+	SMTPHost               string
+	SMTPPort               int
+	SMTPTLS                bool
+	SMTPUsername           string
+	SMTPPassword           string
+	MailFrom               string
+	UploadDir              string
+	IPLocationEnabled      bool
+	IPDBPath               string
+	IPDBURLs               []string
+	IPDBMaxAge             time.Duration
+	MetricsAPIKey          string
+	LoadTestExemptIPs      []string
+	LoadTestExemptAccounts []string
 }
 
 // Load 读取 .env（存在时）并构造配置。缺少关键配置时返回可读错误。
@@ -113,8 +115,10 @@ func Load() (*Config, error) {
 			"https://testingcf.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
 			"https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb",
 		}),
-		IPDBMaxAge:    envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
-		MetricsAPIKey: env("METRICS_API_KEY", ""),
+		IPDBMaxAge:             envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
+		MetricsAPIKey:          env("METRICS_API_KEY", ""),
+		LoadTestExemptIPs:      envList("LOADTEST_EXEMPT_IPS", nil),
+		LoadTestExemptAccounts: envList("LOADTEST_EXEMPT_ACCOUNTS", nil),
 	}
 
 	if isVercel {
@@ -172,6 +176,8 @@ func Load() (*Config, error) {
 	cfg.AllowedOrigins = compact(cfg.AllowedOrigins)
 	cfg.STUNURLs = compact(cfg.STUNURLs)
 	cfg.IPDBURLs = compact(cfg.IPDBURLs)
+	cfg.LoadTestExemptIPs = compact(cfg.LoadTestExemptIPs)
+	cfg.LoadTestExemptAccounts = compact(cfg.LoadTestExemptAccounts)
 	if cfg.IPDBMaxAge <= 0 {
 		cfg.IPDBMaxAge = 7 * 24 * time.Hour
 	}

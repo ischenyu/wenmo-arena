@@ -404,6 +404,9 @@ func (r *Room) finishGame() {
 		if p.User.IsGuest {
 			continue
 		}
+		if r.hub.loadTestExempt(p.User.ID, p.User.Username, p.User.LastIP) {
+			continue
+		}
 		fast, correct, totalMS := 0, 0, 0
 		for _, rec := range g.Records {
 			if rec.UserID != p.User.ID || !rec.Correct {

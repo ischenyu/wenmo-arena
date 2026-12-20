@@ -56,6 +56,10 @@ func (d *Deps) AntiScript() gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		if d.IsLoadTestExempt(c) {
+			c.Next()
+			return
+		}
 		raw := TrimBearer(c.GetHeader("Authorization"))
 		var userID int64
 		var role string
