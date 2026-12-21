@@ -13,7 +13,7 @@ LOADTEST_EXEMPT_ACCOUNTS=guest_*,lt_*
 
 - `LOADTEST_EXEMPT_IPS` 支持单个 IP 或 CIDR，例如 `192.168.1.0/24`。
 - `LOADTEST_EXEMPT_ACCOUNTS` 支持账号 ID、用户名，以及以 `*` 结尾的用户名前缀，例如 `lt_*`。
-- 命中排除列表的 IP/账号会跳过路由限流、`AntiScript` 自动封禁、WebSocket 消息频率限制，以及房间答题速度异常检测。
+- 命中排除列表的 IP/账号会跳过路由限流、`AntiScript` 自动封禁、WebSocket 消息频率限制、房间答题速度异常检测，以及每小时对局数量限制。
 - 这个排除列表只应压测期间开启，压测结束后建议移除；不要长期把大范围公网 IP 或宽泛的账号前缀留在生产环境。
 - 访客账号会自动创建，通常可用 `LOADTEST_EXEMPT_ACCOUNTS=guest_*` 或在 `.env` 中为压测机器的实际出口 IP 设置豁免。
 

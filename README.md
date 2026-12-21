@@ -56,7 +56,7 @@
 - **语音优先 P2P**：WebRTC Mesh 直连；9 秒内无法建立或链路失败时自动降级为 WebSocket PCM 服务器中转，也可手动切换。
 - **题库无缝接入**：兼容现有 `works` / `questions` 导入结构与 SHA-1 指纹，不破坏 `extract_pg.py` 的幂等导入。
 - **公告与邮箱找回**：后台发布大厅公告；账号可绑定邮箱，通过 30 分钟一次性链接重置密码。
-- **安全防护**：请求频率熔断、答题速度异常检测、自动封禁与安全事件记录；管理员可在后台查看。支持 `LOADTEST_EXEMPT_IPS` / `LOADTEST_EXEMPT_ACCOUNTS` 压测豁免列表，详见 [压测工具](docs/LOADTEST.md)。
+- **安全防护**：请求频率熔断、答题速度异常检测、自动封禁与安全事件记录；管理员可在后台查看。随机作答零期望计分、服务端答题计时、每小时对局上限、准确率排行榜与异常账号标记已接入；支持 `LOADTEST_EXEMPT_IPS` / `LOADTEST_EXEMPT_ACCOUNTS` 压测豁免列表，详见 [防刷分改造](docs/ANTI_CHEAT.md) 与 [压测工具](docs/LOADTEST.md)。
 - **统一管理**：管理员可管理作品、题目、公告、玩家角色与账号状态，查看实时统计和逐玩家行为时间线。
 - **视觉与氛围**：清新明亮的薄荷绿 UI、页面过渡、题卡揭晓动画、倒计时环、彩带动效、Web Audio 音效与双场景背景音乐。
 - **工程化**：前端资源 `go:embed` 单文件交付、嵌入式数据库迁移、分页、限流、JWT 短时 WebSocket 票据、优雅关闭、Docker 多阶段构建、单元测试与协议文档。
@@ -642,6 +642,8 @@ IP_DB_MAX_AGE=168h
 - [部署运维](docs/DEPLOYMENT.md)
 - [Prometheus 监控](docs/PROMETHEUS.md)
 - [API + WebSocket 压测工具](docs/LOADTEST.md)
+- [防刷分与风控改造](docs/ANTI_CHEAT.md)
+- [防刷分勘察记录](SURVEY.md)
 - [Vercel 部署](docs/VERCEL.md)
 - [1panel 数据迁移](backup/README.md)
 

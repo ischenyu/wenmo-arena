@@ -58,6 +58,9 @@ type Config struct {
 	IPDBURLs               []string
 	IPDBMaxAge             time.Duration
 	MetricsAPIKey          string
+	GameHourlyLimit        int
+	GameMinAnsweredPercent int
+	LeaderboardMinGames    int
 	LoadTestExemptIPs      []string
 	LoadTestExemptAccounts []string
 }
@@ -117,6 +120,9 @@ func Load() (*Config, error) {
 		}),
 		IPDBMaxAge:             envDuration("IP_DB_MAX_AGE", 7*24*time.Hour),
 		MetricsAPIKey:          env("METRICS_API_KEY", ""),
+		GameHourlyLimit:        envInt("GAME_HOURLY_LIMIT", 30),
+		GameMinAnsweredPercent: envInt("GAME_MIN_ANSWERED_PERCENT", 50),
+		LeaderboardMinGames:    envInt("LEADERBOARD_MIN_GAMES", 5),
 		LoadTestExemptIPs:      envList("LOADTEST_EXEMPT_IPS", nil),
 		LoadTestExemptAccounts: envList("LOADTEST_EXEMPT_ACCOUNTS", nil),
 	}
@@ -180,6 +186,15 @@ func Load() (*Config, error) {
 	cfg.LoadTestExemptAccounts = compact(cfg.LoadTestExemptAccounts)
 	if cfg.IPDBMaxAge <= 0 {
 		cfg.IPDBMaxAge = 7 * 24 * time.Hour
+	}
+	if cfg.GameHourlyLimit <= 0 {
+		cfg.GameHourlyLimit = 30
+	}
+	if cfg.GameMinAnsweredPercent < 1 || cfg.GameMinAnsweredPercent > 100 {
+		cfg.GameMinAnsweredPercent = 50
+	}
+	if cfg.LeaderboardMinGames < 1 {
+		cfg.LeaderboardMinGames = 5
 	}
 	return cfg, nil
 }

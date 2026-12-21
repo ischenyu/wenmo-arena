@@ -7,11 +7,15 @@ import (
 )
 
 type MatchPlayerResult struct {
-	UserID       int64
-	Score        int
-	CorrectCount int
-	Rank         int
-	Won          bool
+	UserID         int64
+	Score          int
+	CorrectCount   int
+	WrongCount     int
+	AvgElapsedMS   int
+	FastWrongCount int
+	Eligible       bool
+	Rank           int
+	Won            bool
 }
 
 type MatchAnswerRecord struct {
@@ -57,17 +61,23 @@ func (s *Store) RecordMatch(ctx context.Context, m MatchRecord) error {
 		return err
 	}
 	for _, p := range m.Players {
-		if err := tx.Exec(`INSERT INTO match_players(match_id, user_id, score, correct_count, rank)
-			VALUES($1,$2,$3,$4,$5)`, m.ID, p.UserID, p.Score, p.CorrectCount, p.Rank).Error; err != nil {
+		if err := tx.Exec(`INSERT INTO match_players
+			(match_id, user_id, score, correct_count, wrong_count, avg_elapsed_ms, fast_wrong_count, eligible, rank)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			m.ID, p.UserID, p.Score, p.CorrectCount, p.WrongCount, p.AvgElapsedMS,
+			p.FastWrongCount, p.Eligible, p.Rank).Error; err != nil {
 			return err
 		}
-		wins := 0
-		if p.Won {
-			wins = 1
+		games, wins := 0, 0
+		if p.Eligible {
+			games = 1
+			if p.Won {
+				wins = 1
+			}
 		}
 		if err := tx.Exec(`UPDATE users SET
-			total_score=total_score+$2, games_played=games_played+1, wins=wins+$3
-			WHERE id=$1`, p.UserID, p.Score, wins).Error; err != nil {
+			total_score=total_score+$2, games_played=games_played+$3, wins=wins+$4
+			WHERE id=$1`, p.UserID, p.Score, games, wins).Error; err != nil {
 			return err
 		}
 	}

@@ -143,17 +143,21 @@ type Subject struct {
 }
 
 type LeaderboardEntry struct {
-	Rank        int    `json:"rank"`
-	UserID      int64  `json:"userId"`
-	Nickname    string `json:"nickname"`
-	Username    string `json:"username"`
-	Avatar      string `json:"avatar"`
-	LastIP      string `json:"-"`
-	IPLocation  string `json:"ipLocation,omitempty"`
-	TotalScore  int64  `json:"totalScore"`
-	GamesPlayed int    `json:"gamesPlayed"`
-	Wins        int    `json:"wins"`
-	WinRate     int    `json:"winRate"`
+	Rank         int    `json:"rank"`
+	UserID       int64  `json:"userId"`
+	Nickname     string `json:"nickname"`
+	Username     string `json:"username"`
+	Avatar       string `json:"avatar"`
+	LastIP       string `json:"-"`
+	IPLocation   string `json:"ipLocation,omitempty"`
+	TotalScore   int64  `json:"totalScore"`
+	GamesPlayed  int    `json:"gamesPlayed"`
+	Wins         int    `json:"wins"`
+	WinRate      int    `json:"winRate"`
+	CorrectCount int64  `json:"correctCount"`
+	WrongCount   int64  `json:"wrongCount"`
+	Accuracy     int    `json:"accuracy"`
+	NetScore     int64  `json:"netScore"`
 }
 
 // PublicUser 是个人主页对外展示的字段，不包含邮箱、封禁原因和原始 IP。

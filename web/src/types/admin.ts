@@ -72,3 +72,23 @@ export interface PlayerActivityDetail {
   eventCounts: Record<string, number>
   timeline: ActivityEvent[]
 }
+
+export interface RiskSuspect {
+  userId: number
+  username: string
+  nickname: string
+  isGuest?: boolean
+  games: number
+  correctCount: number
+  wrongCount: number
+  accuracy: number
+  netScore: number
+  avgElapsedMs: number
+  fastWrongCount: number
+  markedAt?: string
+}
+
+export interface RiskScanResult {
+  marked: number
+  items: RiskSuspect[]
+}

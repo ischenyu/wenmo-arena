@@ -213,14 +213,37 @@ func (s *Store) AdminUpdateUser(ctx context.Context, id int64, role, status stri
 	return u, mapErr(err)
 }
 
-func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.LeaderboardEntry, error) {
+func (s *Store) Leaderboard(ctx context.Context, limit, minGames int) ([]models.LeaderboardEntry, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
-	rows, err := s.query(ctx, `SELECT id, username, nickname, avatar, last_ip, total_score,
-		games_played, wins FROM users
-		WHERE status='active' AND is_guest=false AND (games_played > 0 OR total_score > 0)
-		ORDER BY total_score DESC, wins DESC, id ASC LIMIT $1`, limit)
+	if minGames < 1 {
+		minGames = 5
+	}
+	// Ranking is intentionally accuracy-first, not accumulated score-first.
+	// Only eligible games (minimum answered ratio) are counted. The old
+	// total_score field is kept for display/backward compatibility.
+	rows, err := s.query(ctx, `SELECT u.id, u.username, u.nickname, u.avatar, u.last_ip, u.total_score,
+		u.games_played, u.wins,
+		COALESCE(SUM(mp.correct_count),0)::bigint,
+		COALESCE(SUM(mp.wrong_count),0)::bigint,
+		CASE WHEN COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0) > 0
+		     THEN ROUND(100.0 * COALESCE(SUM(mp.correct_count),0) /
+		          (COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0)))::int
+		     ELSE 0 END
+		FROM users u
+		JOIN match_players mp ON mp.user_id=u.id AND mp.eligible
+		WHERE u.status='active' AND u.is_guest=false
+		GROUP BY u.id, u.username, u.nickname, u.avatar, u.last_ip, u.total_score, u.games_played, u.wins
+		HAVING COUNT(DISTINCT mp.match_id) >= $2
+		ORDER BY
+			CASE WHEN COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0) > 0
+			     THEN COALESCE(SUM(mp.correct_count),0)::float /
+			          (COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0))
+			     ELSE 0 END DESC,
+			(COALESCE(SUM(mp.correct_count),0)-COALESCE(SUM(mp.wrong_count),0)) DESC,
+			u.wins DESC, u.total_score DESC, u.id ASC
+		LIMIT $1`, limit, minGames)
 	if err != nil {
 		return nil, err
 	}
@@ -231,10 +254,11 @@ func (s *Store) Leaderboard(ctx context.Context, limit int) ([]models.Leaderboar
 		i++
 		var e models.LeaderboardEntry
 		if err := rows.Scan(&e.UserID, &e.Username, &e.Nickname, &e.Avatar, &e.LastIP, &e.TotalScore,
-			&e.GamesPlayed, &e.Wins); err != nil {
+			&e.GamesPlayed, &e.Wins, &e.CorrectCount, &e.WrongCount, &e.Accuracy); err != nil {
 			return nil, err
 		}
 		e.Rank = i
+		e.NetScore = e.CorrectCount - e.WrongCount
 		if e.GamesPlayed > 0 {
 			e.WinRate = e.Wins * 100 / e.GamesPlayed
 		}
@@ -291,7 +315,7 @@ func (s *Store) UpdateBackground(ctx context.Context, userID int64, background s
 }
 
 func (s *Store) AddUserScore(ctx context.Context, userID int64, points int) error {
-	if points <= 0 {
+	if points == 0 {
 		return nil
 	}
 	_, err := s.exec(ctx, `UPDATE users SET total_score=total_score+$2 WHERE id=$1 AND is_guest=false`, userID, points)

@@ -18,6 +18,9 @@ type Player struct {
 	Score          int
 	CorrectCount   int
 	Streak         int
+	WrongStreak    int
+	AnsweredCount  int
+	FastWrongCount int
 	TotalElapsedMS int
 	FinalRank      int
 	JoinedAt       time.Time
@@ -87,6 +90,12 @@ func newRoom(hub *Hub, code string, cfg RoomConfig, host *Client) *Room {
 	}}
 	r.syncSlotsLocked()
 	return r
+}
+
+func (r *Room) playerSnapshot() []*Player {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]*Player(nil), r.players...)
 }
 
 func (r *Room) playerCount() int {

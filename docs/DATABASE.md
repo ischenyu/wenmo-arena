@@ -146,6 +146,10 @@ works 1 ───────< questions
 | user_id | BIGINT FK users | |
 | score | INTEGER | 本局得分 |
 | correct_count | INTEGER | 答对题数 |
+| wrong_count | INTEGER | 答错/未作答题数 |
+| avg_elapsed_ms | INTEGER | 平均答题耗时（服务端毫秒） |
+| fast_wrong_count | INTEGER | 快速答错次数 |
+| eligible | BOOLEAN | 是否达到最低作答比例，默认 true |
 | rank | INTEGER | 名次 |
 
 主键：`(match_id, user_id)`。
@@ -174,8 +178,13 @@ works 1 ───────< questions
 | id | UUID PK | 会话 ID |
 | user_id | BIGINT FK users | 所属玩家 |
 | question_ids | BIGINT[] | 抽题顺序 |
-| answers | JSONB | `{questionId: {index,text,correct,points}}` |
+| answers | JSONB | `{questionId: {index,text,correct,points,elapsedMs}}` |
 | score / correct_count | INTEGER | 累计得分 / 答对数 |
+| wrong_count | INTEGER | 答错/未作答题数 |
+| avg_elapsed_ms | INTEGER | 平均答题耗时（服务端毫秒） |
+| fast_wrong_count | INTEGER | 快速答错次数 |
+| eligible | BOOLEAN | 是否达到最低作答比例，默认 true |
+| question_started_at | TIMESTAMPTZ | 当前题服务端开始时刻 |
 | started_at / updated_at / finished_at | TIMESTAMPTZ | |
 
 ### 4.9 face_matches
@@ -199,13 +208,25 @@ works 1 ───────< questions
 
 练习不会写入排行榜。访客练习完成后删除会话；访客面对面在结束后删除 `face_matches`，不写 `matches`。正式账号面对面复用 `matches` / `match_players` / `match_answers` 记录双方成绩。
 
-### 4.10 announcements / password_resets / security_events
+### 4.10 user_risk_flags
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| user_id | BIGINT PK FK users | 被扫描账号 |
+| suspect_random_guesser | BOOLEAN | 随机作答标记；只记录，不自动封禁 |
+| marked_at | TIMESTAMPTZ | 首次/最近标记时间 |
+| games / correct_count / wrong_count | INTEGER / BIGINT | 最近 10 局快照 |
+| accuracy | INTEGER | 准确率百分比 |
+| avg_elapsed_ms / fast_wrong_count | INTEGER / BIGINT | 平均耗时 / 快速错答数 |
+| updated_at | TIMESTAMPTZ | |
+
+### 4.11 announcements / password_resets / security_events
 
 - `announcements`：大厅公告，`active`、`pinned`、`created_by`。
 - `password_resets`：一次性密码重置 token 的 SHA-256 哈希、30 分钟过期时间。
 - `security_events`：请求频率、答题速度等异常事件与封禁审计。
 
-### 4.11 新增索引
+### 4.12 新增索引
 
 ```sql
 idx_w_book(book)

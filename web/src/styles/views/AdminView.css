@@ -744,3 +744,18 @@
   background: #fff;
   color: var(--text-soft);
 }
+
+.risk-cols {
+  grid-template-columns: 1.4fr 0.55fr 0.85fr 0.65fr 0.8fr 0.55fr 1.1fr;
+}
+
+@media (max-width: 760px) {
+  .risk-cols {
+    grid-template-columns: 1.4fr 0.6fr 0.8fr 0.8fr;
+  }
+  .risk-cols > :nth-child(2),
+  .risk-cols > :nth-child(6),
+  .risk-cols > :nth-child(7) {
+    display: none;
+  }
+}

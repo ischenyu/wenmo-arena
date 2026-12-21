@@ -99,7 +99,7 @@ func (h *Handler) publicAnnouncements(c *gin.Context) {
 
 func (h *Handler) leaderboard(c *gin.Context) {
 	limit := httpx.PositiveInt(c.Query("limit"), 20, 1, 100)
-	items, err := h.deps.Store.Leaderboard(c.Request.Context(), limit)
+	items, err := h.deps.Store.Leaderboard(c.Request.Context(), limit, h.deps.Config.LeaderboardMinGames)
 	if err != nil {
 		httpx.StoreError(c, err)
 		return

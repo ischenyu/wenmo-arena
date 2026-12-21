@@ -173,7 +173,8 @@ Content-Type: application/json
 
 ### GET `/api/leaderboard?limit=20`
 
-limit 1–100，只统计至少完成 1 局的正常账号。
+limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式账号，按准确率降序排列；准确率 =
+`correctCount / (correctCount + wrongCount)`。`totalScore` 仍保留用于兼容展示，但不再是主排序字段。
 
 ```json
 {
@@ -188,7 +189,11 @@ limit 1–100，只统计至少完成 1 局的正常账号。
       "totalScore": 2780,
       "gamesPlayed": 13,
       "wins": 7,
-      "winRate": 53
+      "winRate": 53,
+      "correctCount": 91,
+      "wrongCount": 11,
+      "accuracy": 89,
+      "netScore": 80
     }
   ]
 }
@@ -616,13 +621,24 @@ limit 1–100，只统计至少完成 1 局的正常账号。
 
 - 登录：30 次 / 10 分钟 / IP
 - 注册：10 次 / 小时 / IP
+- 每用户每小时最多开始 30 局（`GAME_HOURLY_LIMIT` 可配），超限返回 429 / WS `game_limit`
 - WS 文本消息：80 条 / 2 秒 / 连接
 - 聊天：4 条 / 2 秒 / 连接
 - 语音帧：70 帧 / 秒 / 连接，超限丢弃
+- 对局参与资格：至少完成 50% 题目（`GAME_MIN_ANSWERED_PERCENT` 可配）才计入 `games_played`、胜场与排行榜
 
-多实例部署时应把进程内限流替换为 Redis 实现。
+多实例部署时应把进程内限流替换为 Redis 实现。压测时可通过 `LOADTEST_EXEMPT_IPS` / `LOADTEST_EXEMPT_ACCOUNTS` 临时豁免，详见 `LOADTEST.md`。
 
-## 8. 极限模式
+## 8. 防刷分计分与对局统计
+
+- 选择题每题 4 个选项；答错基础罚分按难度推导为 -65 / -69 / -72（`-ceil(maxCorrect/(N-1))`），快速答错基础罚分翻倍，连续答错额外扣分。
+- 答对仍沿用基础分 + 速度加成 + 连对加成；练习仅使用基础分。
+- 每题耗时由服务端计算：房间用 `QuestionStart`，面对面用 `question_started_at`，练习新增 `question_started_at`；`match_answers.elapsed_ms` 与练习答案 `elapsedMs` 可查询。
+- 同一玩家同一题重复提交只计第一次；重复提交返回 409 / WS 冲突。
+- 每次结算写入 `match_players`：`wrong_count`、`avg_elapsed_ms`、`fast_wrong_count`、`eligible`；练习写入 `practice_sessions` 同名字段。
+- 异常账号检测：最近 10 局准确率在 15%-35%，且平均耗时 < T_fast（默认 20 秒题的 1/3）或快速错误/错题 > 0.6，只记录 `user_risk_flags`，由管理员人工审核。
+
+## 9. 极限模式
 
 练习、面对面和房间均支持 `mode=extreme` + `durationMinutes`（1-10 分钟）：
 
@@ -634,18 +650,20 @@ limit 1–100，只统计至少完成 1 局的正常账号。
   `mode/durationSeconds/endsAt/timeLeftMs`；总时长到期后自动结算。
 - 比分、答题事件仍写入原有练习/面对面/对局表，且额外写入 `activity_events`。
 
-## 9. 玩家行为统计（管理员）
+## 10. 玩家行为统计（管理员）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/admin/analytics/overview` | 行为总数、今日、活跃玩家、作答/正确/积分、按类型/模式分布 |
 | GET | `/api/admin/analytics/players?page=&pageSize=&search=` | 每个玩家的行为聚合 |
 | GET | `/api/admin/analytics/players/:id?limit=` | 单个玩家聚合 + 最近行为时间线 |
+| GET | `/api/admin/risk/suspects?limit=100` | 查看被标记为 `suspect_random_guesser` 的账号清单 |
+| POST | `/api/admin/risk/scan` | 立即按最近 10 局统计扫描并更新风控标记（不封禁） |
 
 行为事件包括账号、练习、面对面、房间的开始、作答、准备、聊天、离开等。
 接口仅管理员可访问。
 
-## 10. Prometheus `/metrics`
+## 11. Prometheus `/metrics`
 
 需要 `METRICS_API_KEY`，请求头 `X-API-Key` 或 `Authorization: Bearer`。错误 Key 返回 401；
 未配置 Key 时端点不注册。指标与 Grafana 查询示例见 [PROMETHEUS.md](PROMETHEUS.md)。

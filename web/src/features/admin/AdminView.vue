@@ -37,6 +37,10 @@ const {
   analyticsSearch,
   analyticsDetail,
   analyticsDetailOpen,
+  riskItems,
+  riskLoading,
+  riskScanning,
+  riskLastMarked,
   onWorkSubjectChange,
   onWorkLevelChange,
   questionModal,
@@ -57,6 +61,7 @@ const {
   openWorkModal,
   saveWork,
   loadAnalytics,
+  scanRisk,
   openAnalyticsPlayer,
   closeAnalyticsDetail,
   openQuestionFromOverview,
@@ -452,6 +457,43 @@ const {
               >
                 下一页 →
               </button>
+            </div>
+          </template>
+
+          <template v-else-if="tab === 'risk'">
+            <div class="toolbar panel">
+              <span class="toolbar-note">
+                随机作答检测：最近 10 局准确率 15%-35%，且平均耗时过快或快速错答比例高。仅记录标记，不自动封禁。
+                <b v-if="riskLastMarked"> 本次扫描标记 {{ riskLastMarked }} 个账号</b>
+              </span>
+              <button type="button" class="btn btn-sm" :disabled="riskScanning" @click="scanRisk">
+                {{ riskScanning ? '扫描中…' : '立即扫描' }}
+              </button>
+            </div>
+            <div class="data-table panel">
+              <div class="data-head risk-cols">
+                <span>玩家</span><span>对局</span><span>正确 / 错误</span
+                ><span>准确率</span><span>平均耗时</span><span>快错</span><span>标记时间</span>
+              </div>
+              <div v-if="riskLoading" class="table-loading"><span class="spinner" /> 读取中…</div>
+              <div v-for="item in riskItems" :key="item.userId" class="data-row risk-cols">
+                <div class="user-cell">
+                  <span class="user-initial">{{ item.nickname.slice(0, 1) }}</span>
+                  <div>
+                    <strong>{{ item.nickname }}</strong>
+                    <small>@{{ item.username }}</small>
+                  </div>
+                </div>
+                <span>{{ item.games }}</span>
+                <span>{{ item.correctCount }} / {{ item.wrongCount }}</span>
+                <span class="gold">{{ item.accuracy }}%</span>
+                <span>{{ (item.avgElapsedMs / 1000).toFixed(1) }}s</span>
+                <span>{{ item.fastWrongCount }}</span>
+                <span class="muted">{{ item.markedAt ? new Date(item.markedAt).toLocaleString('zh-CN') : '—' }}</span>
+              </div>
+              <div v-if="!riskLoading && !riskItems.length" class="table-empty">
+                暂无被标记账号
+              </div>
             </div>
           </template>
         </main>

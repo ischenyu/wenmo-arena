@@ -68,4 +68,8 @@ export interface LeaderboardEntry {
   gamesPlayed: number
   wins: number
   winRate: number
+  correctCount: number
+  wrongCount: number
+  accuracy: number
+  netScore: number
 }

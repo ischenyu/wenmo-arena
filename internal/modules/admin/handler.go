@@ -35,4 +35,6 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	group.GET("/analytics/overview", h.analyticsOverview)
 	group.GET("/analytics/players", h.analyticsPlayers)
 	group.GET("/analytics/players/:id", h.analyticsPlayer)
+	group.GET("/risk/suspects", h.riskSuspects)
+	group.POST("/risk/scan", h.riskScan)
 }

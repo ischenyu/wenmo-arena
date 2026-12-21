@@ -23,8 +23,8 @@ func (s *Store) CreatePractice(ctx context.Context, userID int64, questionIDs []
 		return models.PracticeSession{}, err
 	}
 	_, err = s.exec(ctx, `INSERT INTO practice_sessions
-		(id, user_id, question_ids, answers, mode, duration_seconds, ends_at, config)
-		VALUES($1,$2,$3,'{}'::jsonb,$4,$5,$6,$7)`, id, userID, questionIDs, mode, durationSeconds, endsAt, string(configRaw))
+		(id, user_id, question_ids, answers, mode, duration_seconds, ends_at, config, question_started_at)
+		VALUES($1,$2,$3,'{}'::jsonb,$4,$5,$6,$7,now())`, id, userID, questionIDs, mode, durationSeconds, endsAt, string(configRaw))
 	if err != nil {
 		return models.PracticeSession{}, err
 	}
@@ -41,10 +41,11 @@ func (s *Store) GetPractice(ctx context.Context, id string, userID int64) (model
 	var questionIDsRaw string
 	var finished *time.Time
 	err := s.queryRow(ctx, `SELECT id, user_id, array_to_json(question_ids)::text, answers, score, correct_count, started_at, finished_at,
-		mode, duration_seconds, ends_at, config
+		mode, duration_seconds, ends_at, config, question_started_at, wrong_count, avg_elapsed_ms, fast_wrong_count, eligible
 		FROM practice_sessions WHERE id=$1 AND user_id=$2`, id, userID).
 		Scan(&p.ID, &p.UserID, &questionIDsRaw, &raw, &p.Score, &p.CorrectCount, &p.StartedAt, &finished,
-			&p.Mode, &p.DurationSeconds, &p.EndsAt, &configRaw)
+			&p.Mode, &p.DurationSeconds, &p.EndsAt, &configRaw, &p.QuestionStartedAt,
+			&p.WrongCount, &p.AvgElapsedMS, &p.FastWrongCount, &p.Eligible)
 	if err != nil {
 		return p, mapErr(err)
 	}
@@ -63,20 +64,33 @@ func (s *Store) GetPractice(ctx context.Context, id string, userID int64) (model
 
 // SavePracticeAnswer atomically appends one answer if the question has not been
 // answered yet. The boolean result reports whether the update happened.
-func (s *Store) SavePracticeAnswer(ctx context.Context, id string, userID int64, questionKey string, answers map[string]models.PracticeAnswer, score, correct int, finished bool) (bool, error) {
+func (s *Store) SavePracticeAnswer(ctx context.Context, id string, userID int64, questionKey string, answers map[string]models.PracticeAnswer, score, correct int, finished bool, wrongCount, avgElapsedMS, fastWrongCount int, eligible bool) (bool, error) {
 	raw, err := json.Marshal(answers)
 	if err != nil {
 		return false, err
 	}
 	tag, err := s.exec(ctx, `UPDATE practice_sessions SET
 		answers=$3, score=$4, correct_count=$5, updated_at=now(),
-		finished_at=CASE WHEN $6 THEN now() ELSE finished_at END
+		finished_at=CASE WHEN $6 THEN now() ELSE finished_at END,
+		wrong_count=$8, avg_elapsed_ms=$9, fast_wrong_count=$10, eligible=$11,
+		question_started_at=now()
 		WHERE id=$1 AND user_id=$2 AND NOT jsonb_exists(answers,$7)`,
-		id, userID, string(raw), score, correct, finished, questionKey)
+		id, userID, string(raw), score, correct, finished, questionKey,
+		wrongCount, avgElapsedMS, fastWrongCount, eligible)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// FinishPracticeStats finalizes a practice session that timed out without a
+// new answer, recording the same per-game stats as a normal completion.
+func (s *Store) FinishPracticeStats(ctx context.Context, id string, userID int64, wrongCount, avgElapsedMS, fastWrongCount int, eligible bool) error {
+	_, err := s.exec(ctx, `UPDATE practice_sessions SET
+		finished_at=COALESCE(finished_at,now()), updated_at=now(),
+		wrong_count=$3, avg_elapsed_ms=$4, fast_wrong_count=$5, eligible=$6
+		WHERE id=$1 AND user_id=$2`, id, userID, wrongCount, avgElapsedMS, fastWrongCount, eligible)
+	return err
 }
 
 // AppendPracticeQuestion appends the next extreme-mode question atomically.

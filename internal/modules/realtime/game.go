@@ -97,6 +97,9 @@ func (r *Room) start(userID int64) error {
 		p.Score = 0
 		p.CorrectCount = 0
 		p.Streak = 0
+		p.WrongStreak = 0
+		p.AnsweredCount = 0
+		p.FastWrongCount = 0
 		p.TotalElapsedMS = 0
 		p.FinalRank = 0
 		p.Ready = false
@@ -259,6 +262,8 @@ func (r *Room) finishQuestion(gen int) {
 				correct = quiz.MatchAnswer(sub.Text, mq.Question.AnswerText, mq.Question.AnswerAccept)
 			}
 			res.Correct = correct
+			p.AnsweredCount++
+			p.TotalElapsedMS += sub.ElapsedMS
 			if correct {
 				points, speed, streakBonus := quiz.Score(mq.Question.Difficulty, sub.ElapsedMS, durationMS, p.Streak)
 				res.SpeedBonus = speed
@@ -267,10 +272,17 @@ func (r *Room) finishQuestion(gen int) {
 				p.Score += points
 				p.CorrectCount++
 				p.Streak++
+				p.WrongStreak = 0
 			} else {
 				p.Streak = 0
+				p.WrongStreak++
+				points, _, _ := quiz.WrongScore(mq.Question.Difficulty, sub.ElapsedMS, durationMS, p.WrongStreak)
+				res.Points = points
+				p.Score += points
+				if sub.ElapsedMS <= quiz.FastThresholdMS(durationMS) {
+					p.FastWrongCount++
+				}
 			}
-			p.TotalElapsedMS += sub.ElapsedMS
 			uid := p.User.ID
 			qid := mq.Question.ID
 			ok := correct
@@ -284,8 +296,18 @@ func (r *Room) finishQuestion(gen int) {
 				Correct: correct, ElapsedMS: sub.ElapsedMS, Points: res.Points,
 			})
 		} else {
+			// 未作答按题目时长记录耗时，choice 为空，并计入错误/连错。
 			p.Streak = 0
+			p.WrongStreak++
 			res.ElapsedMS = durationMS
+			p.TotalElapsedMS += durationMS
+			points, _, _ := quiz.WrongScore(mq.Question.Difficulty, durationMS, durationMS, p.WrongStreak)
+			res.Points = points
+			p.Score += points
+			g.Records = append(g.Records, store.MatchAnswerRecord{
+				UserID: p.User.ID, QuestionID: mq.Question.ID, Answer: "",
+				Correct: false, ElapsedMS: durationMS, Points: points,
+			})
 		}
 		results = append(results, res)
 	}
@@ -367,20 +389,31 @@ func (r *Room) finishGame() {
 	players := make([]store.MatchPlayerResult, 0, len(order))
 	winnerID := order[0].User.ID
 	winners := []int64{winnerID}
+	questionCount := len(g.Questions)
+	if g.Extreme {
+		questionCount = g.Index + 1
+	}
 	for i, p := range order {
 		p.FinalRank = i + 1
 		standings = append(standings, Standing{
 			Rank: i + 1, UserID: p.User.ID, Nickname: p.User.Nickname, Avatar: p.User.Avatar,
 			Score: p.Score, CorrectCount: p.CorrectCount, Streak: p.Streak,
 		})
+		wrongCount := questionCount - p.CorrectCount
+		if wrongCount < 0 {
+			wrongCount = 0
+		}
+		avgElapsed := 0
+		if questionCount > 0 {
+			avgElapsed = p.TotalElapsedMS / questionCount
+		}
 		players = append(players, store.MatchPlayerResult{
 			UserID: p.User.ID, Score: p.Score, CorrectCount: p.CorrectCount,
 			Rank: i + 1, Won: p.User.ID == winnerID,
+			WrongCount: wrongCount, AvgElapsedMS: avgElapsed,
+			FastWrongCount: p.FastWrongCount,
+			Eligible:       store.GameIsEligible(p.AnsweredCount, questionCount, r.hub.cfg.GameMinAnsweredPercent),
 		})
-	}
-	questionCount := len(g.Questions)
-	if g.Extreme {
-		questionCount = g.Index + 1
 	}
 	payload := GameOverPayload{
 		MatchID: g.MatchID, Standings: standings, QuestionCount: questionCount,

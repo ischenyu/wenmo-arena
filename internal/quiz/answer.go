@@ -73,6 +73,19 @@ func parseNumber(raw string) (*big.Rat, bool) {
 	return value, ok
 }
 
+// Scoring constants. All random-expected-value calculations below are based on
+// these values, so keep them in one place instead of scattering magic numbers.
+const (
+	ChoiceOptionCount   = 4
+	MaxSpeedBonus       = 45
+	StreakBonusStep     = 10
+	MaxStreak           = 4
+	MaxStreakBonus      = MaxStreak * StreakBonusStep
+	FastThresholdDiv    = 3
+	FastWrongMultiplier = 2
+	DefaultQuestionMS   = 20_000
+)
+
 // BasePoints is the score for one correct answer without speed/streak bonus.
 func BasePoints(difficulty int) int {
 	if difficulty < 1 {
@@ -87,7 +100,7 @@ func BasePoints(difficulty int) int {
 // SpeedBonus reproduces the room scoring speed component (0-45).
 func SpeedBonus(elapsedMS, durationMS int) int {
 	if durationMS <= 0 {
-		durationMS = 20000
+		durationMS = DefaultQuestionMS
 	}
 	if elapsedMS < 0 {
 		elapsedMS = 0
@@ -96,20 +109,77 @@ func SpeedBonus(elapsedMS, durationMS int) int {
 	if ratio < 0 {
 		ratio = 0
 	}
-	return int(ratio*45 + 0.5)
+	return int(ratio*MaxSpeedBonus + 0.5)
+}
+
+// MaxCorrectPoints is the highest possible correct-answer score, including the
+// maximum speed and streak bonuses. It is the conservative S_c used to derive
+// the wrong-answer penalty and the random expected value.
+func MaxCorrectPoints(difficulty int) int {
+	return BasePoints(difficulty) + MaxSpeedBonus + MaxStreakBonus
+}
+
+// WrongPenalty returns the base penalty for a wrong choice answer. It is
+// derived from MaxCorrectPoints so that, with N=ChoiceOptionCount choices,
+// random guessing has expected value E = p*S_c + (1-p)*S_w <= 0 even at the
+// maximum possible correct-answer bonus:
+//
+//	S_w = -ceil(S_c_max / (N-1))
+func WrongPenalty(difficulty int) int {
+	maxPoints := MaxCorrectPoints(difficulty)
+	ceilDiv := (maxPoints + (ChoiceOptionCount - 2)) / (ChoiceOptionCount - 1)
+	return -ceilDiv
+}
+
+// FastThresholdMS returns the server-side "fast answer" threshold for a
+// question duration. It is one third of the question duration.
+func FastThresholdMS(durationMS int) int {
+	if durationMS <= 0 {
+		durationMS = DefaultQuestionMS
+	}
+	threshold := durationMS / FastThresholdDiv
+	if threshold < 1 {
+		return 1
+	}
+	return threshold
+}
+
+// WrongScore returns the full penalty for one wrong answer. elapsedMS is the
+// server-observed answer time and wrongStreak is the current consecutive wrong
+// count including this answer. The result includes:
+//   - base wrong penalty;
+//   - x2 base penalty for a fast wrong answer;
+//   - an extra consecutive-wrong penalty (2nd=-10, 3rd=-20, 4th+=-30),
+//     capped at MaxStreak.
+func WrongScore(difficulty, elapsedMS, durationMS, wrongStreak int) (points, fastPenalty, streakPenalty int) {
+	base := WrongPenalty(difficulty)
+	fastPenalty = base
+	if elapsedMS <= FastThresholdMS(durationMS) {
+		fastPenalty = base * FastWrongMultiplier
+	}
+	steps := wrongStreak - 1
+	if steps < 0 {
+		steps = 0
+	}
+	if steps > MaxStreak-1 {
+		steps = MaxStreak - 1
+	}
+	streakPenalty = -steps * StreakBonusStep
+	points = fastPenalty + streakPenalty
+	return
 }
 
 // Score returns points using the exact online-room formula. streak is the
 // current consecutive correct count (capped at 4), matching room behavior.
 func Score(difficulty, elapsedMS, durationMS, streak int) (points, speed, streakBonus int) {
 	speed = SpeedBonus(elapsedMS, durationMS)
-	if streak > 4 {
-		streak = 4
+	if streak > MaxStreak {
+		streak = MaxStreak
 	}
 	if streak < 0 {
 		streak = 0
 	}
-	streakBonus = streak * 10
+	streakBonus = streak * StreakBonusStep
 	points = 100 + speed + difficulty*10 + streakBonus
 	return
 }

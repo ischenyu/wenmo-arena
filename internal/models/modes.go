@@ -9,21 +9,27 @@ type PracticeAnswer struct {
 	Text       string `json:"text,omitempty"`
 	Correct    bool   `json:"correct"`
 	Points     int    `json:"points"`
+	ElapsedMS  int    `json:"elapsedMs,omitempty"`
 }
 
 type PracticeSession struct {
-	ID              string
-	UserID          int64
-	QuestionIDs     []int64
-	Answers         map[string]PracticeAnswer
-	Score           int
-	CorrectCount    int
-	StartedAt       time.Time
-	FinishedAt      *time.Time
-	Mode            string
-	DurationSeconds int
-	EndsAt          *time.Time
-	Config          map[string]any
+	ID                string
+	UserID            int64
+	QuestionIDs       []int64
+	Answers           map[string]PracticeAnswer
+	Score             int
+	CorrectCount      int
+	StartedAt         time.Time
+	FinishedAt        *time.Time
+	Mode              string
+	DurationSeconds   int
+	EndsAt            *time.Time
+	Config            map[string]any
+	QuestionStartedAt *time.Time
+	WrongCount        int
+	AvgElapsedMS      int
+	FastWrongCount    int
+	Eligible          bool
 }
 
 type FaceAnswer struct {
@@ -33,6 +39,7 @@ type FaceAnswer struct {
 	Text       string `json:"text,omitempty"`
 	Correct    bool   `json:"correct"`
 	Points     int    `json:"points"`
+	ElapsedMS  int    `json:"elapsedMs,omitempty"`
 }
 
 type FaceMatch struct {

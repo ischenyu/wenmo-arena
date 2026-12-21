@@ -7,6 +7,8 @@ import type {
   PlayerActivityDetail,
   PlayerActivitySummary,
   Question,
+  RiskScanResult,
+  RiskSuspect,
   SecurityEvent,
   User,
   Work,
@@ -66,4 +68,6 @@ export const adminApi = {
     request<Page<PlayerActivitySummary>>(`/admin/analytics/players${query(params)}`),
   analyticsPlayer: (id: number, limit = 100) =>
     request<PlayerActivityDetail>(`/admin/analytics/players/${id}${query({ limit })}`),
+  riskSuspects: () => request<{ items: RiskSuspect[]; total: number }>('/admin/risk/suspects'),
+  riskScan: () => request<RiskScanResult>('/admin/risk/scan', { method: 'POST' }),
 }

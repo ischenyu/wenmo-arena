@@ -17,6 +17,7 @@ import (
 	"wenmo-arena/internal/gameplay"
 	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/metrics"
+	"wenmo-arena/internal/models"
 	"wenmo-arena/internal/store"
 )
 
@@ -602,11 +603,41 @@ func (h *Hub) startGame(c *Client) {
 		c.sendError("not_in_room", "你还没有加入房间")
 		return
 	}
+	players := room.playerSnapshot()
+	for _, p := range players {
+		ip := p.User.LastIP
+		if p.Conn != nil && p.Conn.ip != "" {
+			ip = p.Conn.ip
+		}
+		if h.loadTestExempt(p.User.ID, p.User.Username, ip) {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		count, err := h.store.CountGameStartsSince(ctx, p.User.ID, time.Now().Add(-time.Hour))
+		cancel()
+		if err != nil {
+			c.sendError("game_limit_check_failed", "对局次数校验失败，请稍后再试")
+			return
+		}
+		if count >= h.cfg.GameHourlyLimit {
+			c.sendError("game_limit", "本小时对局次数已达上限，请稍后再试")
+			return
+		}
+	}
 	if err := room.start(c.user.ID); err != nil {
 		c.sendError("start_failed", err.Error())
 		return
 	}
-	h.recordActivity(c, "room_start", room.cfg.Subject, room.cfg.Mode, nil)
+	for _, p := range players {
+		if p.Conn != nil {
+			h.recordActivity(p.Conn, "room_start", room.cfg.Subject, room.cfg.Mode, nil)
+			continue
+		}
+		uid := p.User.ID
+		_ = h.store.RecordActivity(context.Background(), models.ActivityEvent{
+			UserID: &uid, EventType: "room_start", Mode: room.cfg.Mode, Subject: room.cfg.Subject,
+		})
+	}
 	h.broadcastRoomList()
 }
 

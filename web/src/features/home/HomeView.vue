@@ -286,7 +286,7 @@ const {
                 :ring="false"
               />
               <span class="leader-name">{{ entry.nickname }}</span>
-              <b>{{ entry.totalScore }}</b>
+              <b>{{ entry.accuracy }}%</b>
             </RouterLink>
           </div>
           <div v-else class="empty small-empty">
@@ -295,7 +295,7 @@ const {
           </div>
 
           <div class="leader-foot">
-            <span>积分来自每场对局</span>
+            <span>准确率来自每场对局</span>
             <RouterLink to="/profile">查看我的战绩 →</RouterLink>
           </div>
         </aside>

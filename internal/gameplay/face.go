@@ -120,6 +120,16 @@ func (s *Service) beginFace(ctx context.Context, host, guest models.User, req Mo
 			assignments = append(assignments, guest.ID)
 		}
 	}
+	if err := s.checkGameHourLimit(ctx, &host, ip); err != nil {
+		return nil, err
+	}
+	guestIP := guest.LastIP
+	if guestIP == "" {
+		guestIP = ip
+	}
+	if err := s.checkGameHourLimit(ctx, &guest, guestIP); err != nil {
+		return nil, err
+	}
 	token := auth.RandomToken(24)
 	var endsAt *time.Time
 	duration := 0
@@ -262,6 +272,8 @@ func (s *Service) AnswerFace(ctx context.Context, host *models.User, id string, 
 		points, speedBonus, streakBonus := 0, 0, 0
 		if correct {
 			points, speedBonus, streakBonus = quiz.Score(q.Difficulty, elapsed, 20000, streak)
+		} else {
+			points, _, _ = quiz.WrongScore(q.Difficulty, elapsed, 20000, facePreviousWrongStreak(m, playerID)+1)
 		}
 		if playerID == m.HostUserID {
 			m.HostQuestionStartedAt = nil
@@ -270,7 +282,7 @@ func (s *Service) AnswerFace(ctx context.Context, host *models.User, id string, 
 		}
 		m.Answers = append(m.Answers, models.FaceAnswer{
 			QuestionID: q.ID, UserID: playerID, Index: req.Index, Text: selectedText,
-			Correct: correct, Points: points,
+			Correct: correct, Points: points, ElapsedMS: elapsed,
 		})
 		if playerID == m.HostUserID {
 			m.HostScore += points
@@ -409,6 +421,21 @@ func (s *Service) faceState(ctx context.Context, m *models.FaceMatch) (map[strin
 	return state, nil
 }
 
+func facePreviousWrongStreak(m *models.FaceMatch, userID int64) int {
+	n := 0
+	for i := len(m.Answers) - 1; i >= 0; i-- {
+		a := m.Answers[i]
+		if a.UserID != userID {
+			continue
+		}
+		if a.Correct {
+			break
+		}
+		n++
+	}
+	return n
+}
+
 func facePreviousStreak(m *models.FaceMatch, userID int64) int {
 	n := 0
 	for i := len(m.Answers) - 1; i >= 0; i-- {
@@ -493,20 +520,71 @@ func (s *Service) persistFace(ctx context.Context, m *models.FaceMatch) error {
 	if m.GuestScore == m.HostScore && m.GuestCorrect == m.HostCorrect {
 		hostWon, guestWon = true, true
 	}
-	players := []store.MatchPlayerResult{
-		{UserID: host.ID, Score: m.HostScore, CorrectCount: m.HostCorrect, Rank: hostRank, Won: hostWon},
-		{UserID: guest.ID, Score: m.GuestScore, CorrectCount: m.GuestCorrect, Rank: guestRank, Won: guestWon},
+	questionDurationMS := 20000
+	thresholdMS := quiz.FastThresholdMS(questionDurationMS)
+	hostTotal := faceTotalAssigned(m, host.ID)
+	guestTotal := faceTotalAssigned(m, guest.ID)
+	hostAnswered := faceAnsweredCount(m, host.ID)
+	guestAnswered := faceAnsweredCount(m, guest.ID)
+
+	faceStats := func(userID int64, correct, total, answered int) (wrong, avgElapsed, fastWrong int, eligible bool) {
+		wrong = total - correct
+		if wrong < 0 {
+			wrong = 0
+		}
+		sumElapsed := 0
+		for _, ans := range m.Answers {
+			if ans.UserID != userID {
+				continue
+			}
+			sumElapsed += ans.ElapsedMS
+			if !ans.Correct && ans.ElapsedMS <= thresholdMS {
+				fastWrong++
+			}
+		}
+		sumElapsed += (total - answered) * questionDurationMS
+		if total > 0 {
+			avgElapsed = sumElapsed / total
+		}
+		eligible = store.GameIsEligible(answered, total, s.Cfg.GameMinAnsweredPercent)
+		return
 	}
-	answers := make([]store.MatchAnswerRecord, 0, len(m.Answers))
+	hostWrong, hostAvg, hostFastWrong, hostEligible := faceStats(host.ID, m.HostCorrect, hostTotal, hostAnswered)
+	guestWrong, guestAvg, guestFastWrong, guestEligible := faceStats(guest.ID, m.GuestCorrect, guestTotal, guestAnswered)
+
+	players := []store.MatchPlayerResult{
+		{UserID: host.ID, Score: m.HostScore, CorrectCount: m.HostCorrect, WrongCount: hostWrong,
+			AvgElapsedMS: hostAvg, FastWrongCount: hostFastWrong, Eligible: hostEligible, Rank: hostRank, Won: hostWon},
+		{UserID: guest.ID, Score: m.GuestScore, CorrectCount: m.GuestCorrect, WrongCount: guestWrong,
+			AvgElapsedMS: guestAvg, FastWrongCount: guestFastWrong, Eligible: guestEligible, Rank: guestRank, Won: guestWon},
+	}
+	answers := make([]store.MatchAnswerRecord, 0, len(m.Answers)+hostTotal+guestTotal)
+	answeredKeys := make(map[[2]int64]bool, len(m.Answers))
 	for _, ans := range m.Answers {
+		answeredKeys[[2]int64{ans.UserID, ans.QuestionID}] = true
 		answers = append(answers, store.MatchAnswerRecord{
 			UserID: ans.UserID, QuestionID: ans.QuestionID, Answer: ans.Text,
-			Correct: ans.Correct, ElapsedMS: 0, Points: ans.Points,
+			Correct: ans.Correct, ElapsedMS: ans.ElapsedMS, Points: ans.Points,
+		})
+	}
+	// Record unanswered assigned questions with the server-side question
+	// duration, satisfying the timed-out/unanswered audit requirement.
+	for i, qid := range m.QuestionIDs {
+		if i >= len(m.Assignments) {
+			break
+		}
+		uid := m.Assignments[i]
+		if answeredKeys[[2]int64{uid, qid}] {
+			continue
+		}
+		answers = append(answers, store.MatchAnswerRecord{
+			UserID: uid, QuestionID: qid, Answer: "",
+			Correct: false, ElapsedMS: questionDurationMS, Points: 0,
 		})
 	}
 	record := store.MatchRecord{
 		ID: m.ID, RoomCode: "F2F-" + strings.ToUpper(m.ID[:6]), HostUserID: host.ID,
-		QuestionCount: faceTotalAssigned(m, host.ID), SecondsPerQuestion: 0,
+		QuestionCount: hostTotal, SecondsPerQuestion: 0,
 		Config: map[string]any{"mode": m.Mode}, StartedAt: m.StartedAt, EndedAt: time.Now(),
 		Players: players, Answers: answers,
 	}

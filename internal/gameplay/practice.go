@@ -46,6 +46,9 @@ func (s *Service) StartPractice(ctx context.Context, u *models.User, req ModeReq
 		duration = minutes * 60
 		endsAt = endsAtFrom(now, minutes)
 	}
+	if err := s.checkGameHourLimit(ctx, u, ip); err != nil {
+		return nil, err
+	}
 	session, err := s.Store.CreatePractice(ctx, u.ID, ids, mode, duration, endsAt, filterConfig(req.FilterRequest))
 	if err != nil {
 		return nil, err
@@ -69,7 +72,9 @@ func (s *Service) GetPractice(ctx context.Context, u *models.User, id string, ip
 		return nil, err
 	}
 	if session.Mode == ModeExtreme && session.FinishedAt == nil && session.EndsAt != nil && !time.Now().Before(*session.EndsAt) {
-		_ = s.Store.FinishPractice(ctx, session.ID, u.ID)
+		wrong, avg, fast := s.practiceStats(session, session.Answers)
+		eligible := store.GameIsEligible(len(session.Answers), len(session.QuestionIDs), s.Cfg.GameMinAnsweredPercent)
+		_ = s.Store.FinishPracticeStats(ctx, session.ID, u.ID, wrong, avg, fast, eligible)
 		now := time.Now()
 		session.FinishedAt = &now
 		s.recordSession(ctx, ip, u, ModeExtreme, "practice_finish", "time_up")
@@ -111,7 +116,9 @@ func (s *Service) AnswerPractice(ctx context.Context, u *models.User, sessionID 
 	}
 	extreme := session.Mode == ModeExtreme
 	if extreme && session.EndsAt != nil && !time.Now().Before(*session.EndsAt) {
-		_ = s.Store.FinishPractice(ctx, session.ID, u.ID)
+		wrong, avg, fast := s.practiceStats(session, session.Answers)
+		eligible := store.GameIsEligible(len(session.Answers), len(session.QuestionIDs), s.Cfg.GameMinAnsweredPercent)
+		_ = s.Store.FinishPracticeStats(ctx, session.ID, u.ID, wrong, avg, fast, eligible)
 		s.recordSession(ctx, ip, u, ModeExtreme, "practice_finish", "time_up")
 		return map[string]any{
 			"finished": true, "timeUp": true, "mode": ModeExtreme,
@@ -136,16 +143,30 @@ func (s *Service) AnswerPractice(ctx context.Context, u *models.User, sessionID 
 	if msg != "" {
 		return nil, fail(http.StatusBadRequest, msg)
 	}
+	durationMS := s.practiceQuestionDurationMS()
+	started := session.QuestionStartedAt
+	if started == nil {
+		started = &session.StartedAt
+	}
+	elapsed := int(time.Since(*started).Milliseconds())
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	if elapsed > durationMS {
+		elapsed = durationMS
+	}
 	points := 0
 	if correct {
 		points = quiz.BasePoints(q.Difficulty)
+	} else {
+		points, _, _ = quiz.WrongScore(q.Difficulty, elapsed, durationMS, 1)
 	}
 	newAnswers := make(map[string]models.PracticeAnswer, len(session.Answers)+1)
 	for k, v := range session.Answers {
 		newAnswers[k] = v
 	}
 	newAnswers[key] = models.PracticeAnswer{
-		QuestionID: q.ID, Index: req.Index, Text: selectedText, Correct: correct, Points: points,
+		QuestionID: q.ID, Index: req.Index, Text: selectedText, Correct: correct, Points: points, ElapsedMS: elapsed,
 	}
 	score := session.Score + points
 	correctCount := session.CorrectCount
@@ -156,7 +177,9 @@ func (s *Service) AnswerPractice(ctx context.Context, u *models.User, sessionID 
 	if extreme && session.EndsAt != nil && !time.Now().Before(*session.EndsAt) {
 		finished = true
 	}
-	okSaved, err := s.Store.SavePracticeAnswer(ctx, session.ID, u.ID, key, newAnswers, score, correctCount, finished)
+	wrong, avgElapsed, fastWrong := s.practiceStats(session, newAnswers)
+	eligible := store.GameIsEligible(len(newAnswers), len(session.QuestionIDs), s.Cfg.GameMinAnsweredPercent)
+	okSaved, err := s.Store.SavePracticeAnswer(ctx, session.ID, u.ID, key, newAnswers, score, correctCount, finished, wrong, avgElapsed, fastWrong, eligible)
 	if err != nil {
 		return nil, err
 	}
@@ -211,6 +234,40 @@ func (s *Service) AnswerPractice(ctx context.Context, u *models.User, sessionID 
 		}
 	}
 	return resp, nil
+}
+
+func (s *Service) practiceQuestionDurationMS() int {
+	seconds := 20
+	if s.Cfg != nil && s.Cfg.DefaultSeconds > 0 {
+		seconds = s.Cfg.DefaultSeconds
+	}
+	return seconds * 1000
+}
+
+func (s *Service) practiceStats(session models.PracticeSession, answers map[string]models.PracticeAnswer) (wrong, avgElapsed, fastWrong int) {
+	total := len(session.QuestionIDs)
+	durationMS := s.practiceQuestionDurationMS()
+	sumElapsed := 0
+	answered := 0
+	correct := 0
+	for _, ans := range answers {
+		answered++
+		sumElapsed += ans.ElapsedMS
+		if ans.Correct {
+			correct++
+		} else if ans.ElapsedMS <= quiz.FastThresholdMS(durationMS) {
+			fastWrong++
+		}
+	}
+	wrong = total - correct
+	if wrong < 0 {
+		wrong = 0
+	}
+	sumElapsed += (total - answered) * durationMS
+	if total > 0 {
+		avgElapsed = sumElapsed / total
+	}
+	return
 }
 
 func (s *Service) nextPracticeQuestion(ctx context.Context, session models.PracticeSession) (*models.Question, error) {

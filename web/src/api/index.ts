@@ -39,6 +39,8 @@ export const api = {
   analyticsOverview: adminApi.analyticsOverview,
   analyticsPlayers: adminApi.analyticsPlayers,
   analyticsPlayer: adminApi.analyticsPlayer,
+  riskSuspects: adminApi.riskSuspects,
+  riskScan: adminApi.riskScan,
 }
 
 export { APIError, getAPIToken, setAPIToken } from './client'

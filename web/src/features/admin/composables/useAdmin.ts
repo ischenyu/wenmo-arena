@@ -9,6 +9,7 @@ import type {
   PlayerActivityDetail,
   PlayerActivitySummary,
   Question,
+  RiskSuspect,
   Subject,
   User,
   Work,
@@ -18,7 +19,7 @@ export function useAdmin() {
   const auth = useAuthStore()
   const ui = useUIStore()
 
-  type Tab = 'overview' | 'works' | 'questions' | 'users' | 'analytics'
+  type Tab = 'overview' | 'works' | 'questions' | 'users' | 'analytics' | 'risk'
   const tab = ref<Tab>('overview')
   const stats = ref<AdminStats>({ users: 0, works: 0, questions: 0, matches: 0, activeToday: 0 })
   const qtypes = ref<string[]>([])
@@ -33,6 +34,10 @@ export function useAdmin() {
   const analyticsSearch = ref('')
   const analyticsDetail = ref<PlayerActivityDetail | null>(null)
   const analyticsDetailOpen = ref(false)
+  const riskItems = ref<RiskSuspect[]>([])
+  const riskLoading = ref(false)
+  const riskScanning = ref(false)
+  const riskLastMarked = ref(0)
 
   const worksPage = ref<Page<Work>>({ items: [], total: 0, page: 1, pageSize: 10 })
   const worksLoading = ref(false)
@@ -111,6 +116,7 @@ export function useAdmin() {
     { key: 'questions' as Tab, label: '题目管理' },
     { key: 'users' as Tab, label: '用户管理' },
     { key: 'analytics' as Tab, label: '行为统计' },
+    { key: 'risk' as Tab, label: '风控审计' },
   ]
 
   const tabTitle = computed(() => tabs.find((t) => t.key === tab.value)?.label || '')
@@ -237,6 +243,33 @@ export function useAdmin() {
     if (next === 'questions' && !questionsPage.value.items.length) void loadQuestions()
     if (next === 'users' && !usersPage.value.items.length) void loadUsers()
     if (next === 'analytics' && !analyticsPage.value.items.length) void loadAnalytics(1)
+    if (next === 'risk' && !riskItems.value.length) void loadRisk()
+  }
+
+  async function loadRisk() {
+    riskLoading.value = true
+    try {
+      const data = await api.riskSuspects()
+      riskItems.value = data.items
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '风控清单加载失败')
+    } finally {
+      riskLoading.value = false
+    }
+  }
+
+  async function scanRisk() {
+    riskScanning.value = true
+    try {
+      const result = await api.riskScan()
+      riskLastMarked.value = result.marked
+      riskItems.value = result.items
+      ui.success(`扫描完成，标记 ${result.marked} 个账号`)
+    } catch (error) {
+      ui.error(error instanceof Error ? error.message : '风控扫描失败')
+    } finally {
+      riskScanning.value = false
+    }
   }
 
   async function loadAnalytics(page = analyticsPage.value.page) {
@@ -498,6 +531,10 @@ export function useAdmin() {
     analyticsSearch,
     analyticsDetail,
     analyticsDetailOpen,
+    riskItems,
+    riskLoading,
+    riskScanning,
+    riskLastMarked,
     questionModal,
     questionEditing,
     questionSaving,
@@ -524,6 +561,8 @@ export function useAdmin() {
     onWorkLevelChange,
     saveWork,
     loadAnalytics,
+    loadRisk,
+    scanRisk,
     openAnalyticsPlayer,
     closeAnalyticsDetail,
     openQuestionFromOverview,
