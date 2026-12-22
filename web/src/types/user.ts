@@ -72,4 +72,5 @@ export interface LeaderboardEntry {
   wrongCount: number
   accuracy: number
   netScore: number
+  rankingScore: number
 }

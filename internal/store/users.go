@@ -220,9 +220,10 @@ func (s *Store) Leaderboard(ctx context.Context, limit, minGames int) ([]models.
 	if minGames < 1 {
 		minGames = 5
 	}
-	// Ranking is intentionally accuracy-first, not accumulated score-first.
-	// Only eligible games (minimum answered ratio) are counted. The old
-	// total_score field is kept for display/backward compatibility.
+	// Ranking combines accumulated score and win rate:
+	//   ranking_score = round(total_score * wins / games_played)
+	// Only eligible games (minimum answered ratio) are counted. Accuracy and
+	// net score remain secondary tie-breakers/audit fields.
 	rows, err := s.query(ctx, `SELECT u.id, u.username, u.nickname, u.avatar, u.last_ip, u.total_score,
 		u.games_played, u.wins,
 		COALESCE(SUM(mp.correct_count),0)::bigint,
@@ -230,13 +231,15 @@ func (s *Store) Leaderboard(ctx context.Context, limit, minGames int) ([]models.
 		CASE WHEN COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0) > 0
 		     THEN ROUND(100.0 * COALESCE(SUM(mp.correct_count),0) /
 		          (COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0)))::int
-		     ELSE 0 END
+		     ELSE 0 END,
+		COALESCE(ROUND(u.total_score * u.wins::numeric / NULLIF(u.games_played,0)),0)::bigint
 		FROM users u
 		JOIN match_players mp ON mp.user_id=u.id AND mp.eligible
 		WHERE u.status='active' AND u.is_guest=false
 		GROUP BY u.id, u.username, u.nickname, u.avatar, u.last_ip, u.total_score, u.games_played, u.wins
 		HAVING COUNT(DISTINCT mp.match_id) >= $2
 		ORDER BY
+			COALESCE(u.total_score * u.wins::numeric / NULLIF(u.games_played,0),0) DESC,
 			CASE WHEN COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0) > 0
 			     THEN COALESCE(SUM(mp.correct_count),0)::float /
 			          (COALESCE(SUM(mp.correct_count),0)+COALESCE(SUM(mp.wrong_count),0))
@@ -254,7 +257,7 @@ func (s *Store) Leaderboard(ctx context.Context, limit, minGames int) ([]models.
 		i++
 		var e models.LeaderboardEntry
 		if err := rows.Scan(&e.UserID, &e.Username, &e.Nickname, &e.Avatar, &e.LastIP, &e.TotalScore,
-			&e.GamesPlayed, &e.Wins, &e.CorrectCount, &e.WrongCount, &e.Accuracy); err != nil {
+			&e.GamesPlayed, &e.Wins, &e.CorrectCount, &e.WrongCount, &e.Accuracy, &e.RankingScore); err != nil {
 			return nil, err
 		}
 		e.Rank = i

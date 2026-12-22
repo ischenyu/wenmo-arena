@@ -12,13 +12,13 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
         <div>
           <span class="eyebrow">排行榜</span>
           <h1>答题高手，<span>都在这了</span></h1>
-          <p>用准确率说话，看看谁最会答题。</p>
+          <p>用积分和胜率说话，看看谁最会答题。</p>
         </div>
         <div class="head-note">
           <span class="note-seal">榜</span>
           <div>
             <b>积分规则</b>
-            <small>答对得分 · 答错扣分 · 按准确率排名</small>
+            <small>综合分 = 积分 × 胜率 · 最少 5 局</small>
           </div>
         </div>
       </header>
@@ -43,7 +43,7 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
               <span v-if="podium.second.ipLocation" class="podium-ip"
                 >IP属地：{{ podium.second.ipLocation }}</span
               >
-              <span class="podium-score">{{ podium.second.accuracy }}%</span>
+              <span class="podium-score">{{ podium.second.rankingScore }}</span>
               <small>{{ podium.second.winRate }}% 胜率 · {{ podium.second.gamesPlayed }} 局</small>
               <div class="podium-base">亚</div>
             </div>
@@ -62,7 +62,7 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
               <span v-if="podium.first.ipLocation" class="podium-ip"
                 >IP属地：{{ podium.first.ipLocation }}</span
               >
-              <span class="podium-score">{{ podium.first.accuracy }}%</span>
+              <span class="podium-score">{{ podium.first.rankingScore }}</span>
               <small>{{ podium.first.winRate }}% 胜率 · {{ podium.first.gamesPlayed }} 局</small>
               <div class="podium-base">元</div>
             </div>
@@ -80,7 +80,7 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
               <span v-if="podium.third.ipLocation" class="podium-ip"
                 >IP属地：{{ podium.third.ipLocation }}</span
               >
-              <span class="podium-score">{{ podium.third.accuracy }}%</span>
+              <span class="podium-score">{{ podium.third.rankingScore }}</span>
               <small>{{ podium.third.winRate }}% 胜率 · {{ podium.third.gamesPlayed }} 局</small>
               <div class="podium-base">探</div>
             </div>
@@ -93,8 +93,8 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
               <span>名次</span>
               <span>玩家</span>
               <span>对局</span>
-              <span>准确率</span>
-              <span>积分</span>
+              <span>胜率</span>
+              <span>综合分</span>
             </div>
             <div
               v-for="entry in podium.rest"
@@ -120,8 +120,8 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
                 </span>
               </RouterLink>
               <span class="cell-games">{{ entry.gamesPlayed }}</span>
-              <span class="cell-rate">{{ entry.accuracy }}%</span>
-              <span class="cell-score">{{ entry.totalScore }}</span>
+              <span class="cell-rate">{{ entry.winRate }}%</span>
+              <span class="cell-score">{{ entry.rankingScore }}</span>
             </div>
             <div v-if="!podium.rest.length" class="table-empty">榜单刚刚开启，等更多玩家上榜。</div>
           </section>
@@ -143,11 +143,12 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
                 <strong>{{ myEntry.nickname }}</strong>
                 <div class="my-stats">
                   <div>
-                    <b>{{ myEntry.accuracy }}%</b><span>准确率</span>
+                    <b>{{ myEntry.rankingScore }}</b
+                    ><span>综合分</span>
                   </div>
                   <div>
-                    <b>{{ myEntry.gamesPlayed }}</b
-                    ><span>对局</span>
+                    <b>{{ myEntry.totalScore }}</b
+                    ><span>积分</span>
                   </div>
                   <div>
                     <b>{{ myEntry.winRate }}%</b><span>胜率</span>
@@ -168,8 +169,9 @@ const { auth, entries, loading, podium, myEntry, totalGames } = useLeaderboard()
                 <li><span>速度加成</span><b>最高 45 分</b></li>
                 <li><span>连对加成</span><b>每连 +10，最多 +40</b></li>
                 <li><span>答错</span><b>按难度扣分，快速答错翻倍</b></li>
+                <li><span>排行榜</span><b>积分 × 胜率，满 5 局</b></li>
               </ul>
-              <p>排行榜按准确率排名，满 5 局有效对局才会上榜。</p>
+              <p>排行榜综合分 = 积分 × 胜率，满 5 局有效对局才会上榜。</p>
             </div>
           </aside>
         </div>

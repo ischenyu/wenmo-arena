@@ -80,12 +80,11 @@ LEADERBOARD_MIN_GAMES=5
 
 ## 5. 排行榜口径（T5）
 
-- `internal/store/users.go` 的 `Leaderboard` 改为按准确率排序：
-  `correct / (correct + wrong)`，仅统计 `match_players.eligible=true` 的对局。
-- 最少 5 局有效对局才上榜（`LEADERBOARD_MIN_GAMES`）。
+- `internal/store/users.go` 的 `Leaderboard` 改为按综合分排序，仅统计 `match_players.eligible=true` 的对局。
+- 综合分 = `总积分 × 胜率`，最少 5 局有效对局才上榜（`LEADERBOARD_MIN_GAMES`）。
 - 响应保留旧字段，并新增：
-  `correctCount`、`wrongCount`、`accuracy`、`netScore`。
-- 前端排行榜显示准确率、对局数和原有积分；首页排行榜也改为展示准确率。
+  `correctCount`、`wrongCount`、`accuracy`、`netScore`、`rankingScore`。
+- 前端排行榜展示综合分、积分、胜率与对局数；首页排行榜也改为展示综合分。
 
 ## 6. 每局统计与异常账号标记（T6）
 
@@ -179,5 +178,5 @@ cd web && npm run lint && npm run type-check && npm run build
 - T2：服务端耗时已覆盖练习、房间、面对面并可在数据库查询。
 - T3：正确速度/连击保留，快速答错与连错惩罚已补。
 - T4：每小时局数限制、最低作答比例与错误响应已实现。
-- T5：排行榜已改为准确率排序并设置最少局数。
+- T5：排行榜改为综合分 = 积分 × 胜率排序，并设置最少 5 局门槛。
 - T6：每局统计与异常账号标记、管理员扫描/查询接口已实现。

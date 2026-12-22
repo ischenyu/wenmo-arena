@@ -158,6 +158,7 @@ type LeaderboardEntry struct {
 	WrongCount   int64  `json:"wrongCount"`
 	Accuracy     int    `json:"accuracy"`
 	NetScore     int64  `json:"netScore"`
+	RankingScore int64  `json:"rankingScore"`
 }
 
 // PublicUser 是个人主页对外展示的字段，不包含邮箱、封禁原因和原始 IP。

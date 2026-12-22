@@ -92,7 +92,7 @@ T3 快速答错翻倍、连错额外扣分只会在错误侧继续降低得分�
 - T2：房间已有服务端题时；面对面已有服务端题时，需把 elapsed 写入 `FaceAnswer` 与 `match_answers`；练习新增服务端 `question_started_at` 与 `PracticeAnswer.ElapsedMS`。未作答在超时时按题目时长记录，答案选择为 null/空。
 - T3：保留现有正确速度/连击公式；新增快速答错 ×2 基础惩罚、连错额外扣分（按现有连击步长 10、上限 4 推导）。
 - T4：新增每用户每小时 30 局上限，按活动事件的 `practice_start` / `face_start` / `room_start` 计数；房间开局为所有玩家记录 `room_start`。新增最低作答比例 50%，用于判定该玩家该局是否有资格计入 `games_played` / 胜场 / 排行榜。压测豁免账号/IP 不触发局数限制。
-- T5：排行榜改为按准确率排序，准确率 = `sum(correct) / (sum(correct)+sum(wrong))`，仅统计 `eligible` 的对局；最少 5 局才上榜。保留 `totalScore` 字段作为辅助展示，但不再作为主排序字段。
+- T5：排行榜改为按综合分排序，综合分 = 总积分 × 胜率（胜率 = wins / gamesPlayed），仅统计 `eligible` 的对局；最少 5 局才上榜。准确率和净胜分作为次级排序/审计字段，`totalScore` 保留用于展示和综合分计算。
 - T6：`match_players` 与 `practice_sessions` 新增 `wrong_count`、`avg_elapsed_ms`、`fast_wrong_count`、`eligible`；新增 `user_risk_flags` 保存 `suspect_random_guesser` 标记。检测取最近 10 局，准确率在 [0.15,0.35] 且（平均耗时 < T_fast 或快错/错题 > 0.6）时标记；只标记不封禁，提供管理员扫描和查询接口。
 - I5：不新增 WS 消息类型，不删改现有 HTTP 路径/响应字段；只新增字段、列、表和接口。
 
@@ -100,7 +100,7 @@ T3 快速答错翻倍、连错额外扣分只会在错误侧继续降低得分�
 
 - 计分常量与惩罚函数：`internal/quiz/answer.go`
 - 局数上限、最低作答比例等运行时配置：`internal/config/config.go`（环境变量可覆盖）
-- 排行榜按准确率查询：`internal/store/users.go`
+- 排行榜按综合分（积分 × 胜率）查询：`internal/store/users.go`
 - 每局统计：`internal/store/matches.go`、`internal/store/modes.go`、`internal/gameplay/*.go`
 - 风控标记：`internal/store/risk.go` + 管理员接口
 

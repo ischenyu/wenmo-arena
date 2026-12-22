@@ -173,8 +173,8 @@ Content-Type: application/json
 
 ### GET `/api/leaderboard?limit=20`
 
-limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式账号，按准确率降序排列；准确率 =
-`correctCount / (correctCount + wrongCount)`。`totalScore` 仍保留用于兼容展示，但不再是主排序字段。
+limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式账号。主排序字段为综合分：
+`rankingScore = round(totalScore × winRate)`（`winRate = wins / gamesPlayed`），同时用准确率、净胜分等作为次级排序和审计字段。准确率 = `correctCount / (correctCount + wrongCount)`。
 
 ```json
 {
@@ -193,7 +193,8 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
       "correctCount": 91,
       "wrongCount": 11,
       "accuracy": 89,
-      "netScore": 80
+      "netScore": 80,
+      "rankingScore": 1473
     }
   ]
 }
