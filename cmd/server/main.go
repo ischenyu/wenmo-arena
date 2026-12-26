@@ -12,6 +12,7 @@ import (
 
 	"wenmo-arena/internal/auth"
 	"wenmo-arena/internal/buildinfo"
+	"wenmo-arena/internal/casdoor"
 	"wenmo-arena/internal/config"
 	"wenmo-arena/internal/iploc"
 	"wenmo-arena/internal/modules/realtime"
@@ -75,6 +76,18 @@ func main() {
 	hub := realtime.NewHub(cfg, st, authSvc, geo)
 	hub.StartBackground(context.Background())
 	api := server.New(cfg, st, authSvc, hub, geo)
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	defer cancelWorker()
+	if cfg.CasdoorSyncEnabled() {
+		client := casdoor.New(casdoor.Config{
+			APIURL:   cfg.CasdoorAPIURL,
+			Org:      cfg.CasdoorOrg,
+			App:      cfg.CasdoorApp,
+			Username: cfg.CasdoorSyncUser,
+			Password: cfg.CasdoorSyncPassword,
+		})
+		go casdoor.NewWorker(st, client).Run(workerCtx)
+	}
 
 	server := &http.Server{
 		Addr:              cfg.Addr,
@@ -94,6 +107,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 	log.Printf("收到退出信号，正在优雅关闭...")
+	cancelWorker()
 	hub.Stop()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancelShutdown()

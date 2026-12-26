@@ -214,6 +214,8 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 - 密码：8–72 字符
 - 昵称：2–24 字符
 
+若配置了 Casdoor 同步，注册成功后会把用户的 bcrypt 密码哈希加入后台同步队列，自动在 Casdoor 创建对应账号和通行证身份映射；同步失败不会阻塞游戏注册，会由后台任务重试。
+
 成功 `201`：
 
 ```json
@@ -258,6 +260,8 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 { "token": "邮件中的一次性 token", "password": "NewPassw0rd!" }
 ```
 
+重置成功后，如启用 Casdoor 同步，会把新密码哈希加入后台同步队列，确保游戏密码和通行证密码一致。
+
 ### POST `/api/auth/login`
 
 ```json
@@ -268,7 +272,7 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 
 ### GET `/api/auth/oauth/start?redirect=/`
 
-发起 OIDC 登录。成功时 `302` 跳转到外部身份提供方（当前为 Tinyauth），并设置短时、HttpOnly、SameSite=Lax 的 state Cookie。`redirect` 只接受本站相对路径，非法值会回退为 `/`。
+发起 OIDC 登录。成功时 `302` 跳转到外部身份提供方（当前为 Casdoor），并设置短时、HttpOnly、SameSite=Lax 的 state Cookie。`redirect` 只接受本站相对路径，非法值会回退为 `/`。
 
 未配置 OAuth 时返回登录页错误参数 `oauth_error=unavailable`，不会影响密码登录。
 

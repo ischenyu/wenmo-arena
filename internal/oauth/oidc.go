@@ -42,8 +42,8 @@ type Claims struct {
 	EmailVerified     bool   `json:"email_verified"`
 }
 
-// Service lazily discovers the provider so the game can start even when
-// tinyauth is temporarily restarting.
+// Service lazily discovers the provider so the game can start even when the
+// identity provider is temporarily restarting.
 type Service struct {
 	cfg        Config
 	httpClient *http.Client

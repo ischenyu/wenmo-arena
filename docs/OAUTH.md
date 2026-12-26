@@ -1,167 +1,147 @@
-# OAuth / OIDC 登录（Tinyauth）
+# OAuth / OIDC 登录（Casdoor）
 
-语文大比拼既保留用户名密码登录，也可以把登录委托给自建的 [Tinyauth](https://tinyauth.app/)：
+语文大比拼保留游戏用户名密码登录，同时接入自建的 [Casdoor](https://casdoor.ai/)：
+登录页按钮显示为“**天空岛通行证登录**”，点击后跳转 Casdoor 完成认证，再回到游戏签发本站 JWT。
 
 ```text
 浏览器 ── 点击“天空岛通行证登录” ──> 语文大比拼
-                                      │  302 /authorize + PKCE + state
+                                      │  302 /login/oauth/authorize + PKCE + state
                                       ▼
                                 https://auth.alistnas.top
-                                      │  本地账号或 GitHub/Google 等 OAuth
+                                      │  Casdoor 本地密码或第三方 OAuth
                                       ▼
                                  授权码回调
-                                      │  兑换 ID Token，校验签名/iss/aud/nonce
+                                      │  兑换并校验 ID Token（iss/aud/nonce/签名）
                                       ▼
-                                关联本站账号并签发 JWT
+                                关联本站账号并签发游戏 JWT
 ```
 
 ## 1. 登录行为
 
 - 首次登录按 `issuer + subject` 查找 `oauth_identities`。
-- 新身份只有在其 OAuth 邮箱已验证、且本站账号也验证了同一邮箱时，才会自动关联。  
-  这样可以让现有管理员/玩家账号直接使用 OAuth 登录。
+- 新身份只有在 OAuth 邮箱已验证、且本站账号也验证了同一邮箱时才会自动关联。
 - `OAUTH_AUTO_REGISTER=false`（默认）时，找不到可关联账号会返回 `not_linked`，不会创建新账号。
 - 只有显式设置 `OAUTH_AUTO_REGISTER=true` 才会为新 OAuth 用户创建本站账号。
-- OAuth 只作为身份认证，不改变账号角色；关联到 `admin` 账号时保留原管理员权限。
-- 当前状态为 `disabled` 的账号即使完成 OAuth 认证也会被拒绝登录。
+- OAuth 只做身份认证，不改变游戏角色；关联到 `admin` 账号时保留原管理员权限。
+- 游戏账号状态为 `disabled` 时，即使 Casdoor 认证成功也会被游戏拒绝。
 
 ## 2. 游戏端环境变量
 
 ```env
 OAUTH_ISSUER=https://auth.alistnas.top
-OAUTH_CLIENT_ID=从-tinyauth-oidc-create-得到
-OAUTH_CLIENT_SECRET=从-tinyauth-oidc-create-得到
+OAUTH_CLIENT_ID=从-Casdoor-应用-app-wenmo-得到
+OAUTH_CLIENT_SECRET=从-Casdoor-应用-app-wenmo-得到
 OAUTH_REDIRECT_URL=https://game.alistnas.top/api/auth/oauth/callback
 OAUTH_PROVIDER_NAME=天空岛通行证
 OAUTH_SCOPES=openid,profile,email
 OAUTH_AUTO_REGISTER=false
+
+# 游戏注册/改密自动同步到 Casdoor（可选，不填则不启用同步）
+CASDOOR_API_URL=https://auth.alistnas.top
+CASDOOR_ORG=wenmo
+CASDOOR_APP=app-wenmo
+CASDOOR_SYNC_USER=wenmo_sync
+CASDOOR_SYNC_PASSWORD=同步账号密码
 ```
 
-`OAUTH_ISSUER` / `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` 任一为空时，登录页不显示 OAuth 入口，密码登录不受影响。`OAUTH_REDIRECT_URL` 留空时默认使用 `APP_BASE_URL + /api/auth/oauth/callback`。
+- `OAUTH_ISSUER` / `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` 任一为空时，登录页不显示 OAuth 入口，密码登录不受影响。
+- `OAUTH_REDIRECT_URL` 留空时默认使用 `APP_BASE_URL + /api/auth/oauth/callback`。
+- 回调地址必须与 Casdoor 应用 `app-wenmo` 的 **Redirect URLs** 完全一致。
+- `CASDOOR_API_URL` 留空时默认等于 `OAUTH_ISSUER`。
 
-回调地址必须与 Tinyauth 客户端的 `TRUSTEDREDIRECTURIS` 完全一致（协议、主机、路径都要一致）。
+## 3. Casdoor 部署
 
-## 3. Tinyauth 部署
-
-Tinyauth 需要 HTTPS 才能作为 OIDC 服务端。`/opt/tinyauth/docker-compose.yml` 示例：
+生产目录：`/opt/casdoor`，数据在 PostgreSQL 的 `casdoor` 数据库。
 
 ```yaml
 services:
-  tinyauth:
-    image: ghcr.io/tinyauthapp/tinyauth:v5.2.0
-    container_name: tinyauth
+  casdoor:
+    image: casbin/casdoor:v4.38.0
+    container_name: casdoor
     restart: unless-stopped
     env_file:
       - .env
-    network_mode: host
-    volumes:
-      - ./data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9999:8000"
 ```
 
-生产环境由 Nginx 反代到 `127.0.0.1:9999`，因此 Tinyauth 使用 host 网络并只监听本机：
+`/opt/casdoor/.env` 关键项：
 
 ```env
-TINYAUTH_SERVER_ADDRESS=127.0.0.1
-TINYAUTH_SERVER_PORT=9999
+driverName=postgres
+dataSourceName=host=host.docker.internal port=5432 user=casdoor password=... dbname=casdoor sslmode=disable
+dbName=casdoor
+httpport=8000
+runmode=prod
+origin=https://auth.alistnas.top
+originFrontend=https://auth.alistnas.top
+copyrequestbody=true
 ```
 
-生成站点使用的 OIDC 客户端：
+Nginx 站点 `auth.alistnas.top` 反代到 `127.0.0.1:9999`。Casdoor 容器内部监听 8000，只把端口映射到本机回环地址；不要直接暴露 9999。
 
-```bash
-docker run --rm ghcr.io/tinyauthapp/tinyauth:v5.2.0 oidc create wenmo
+Casdoor 首次初始化时由 `initAdminPassword` 创建 `built-in/admin` 管理员。当前管理员密码存放在服务器 `/opt/casdoor/admin-password.txt`，请及时在 Casdoor 后台修改并妥善保存。
+
+### 3.1 组织与应用
+
+- 组织：`wenmo`（游戏玩家都在这个组织，不使用 `built-in`，避免每个玩家都成为全局管理员）
+- 应用：`app-wenmo`
+  - Organization：`wenmo`
+  - Redirect URLs：`https://game.alistnas.top/api/auth/oauth/callback`
+  - Password 登录：开启
+  - 自助注册：关闭（注册仍走游戏，再由游戏后台同步到 Casdoor）
+  - Token Format：`JWT`
+  - Cert：`cert-built-in`
+
+Casdoor 管理控制台：<https://auth.alistnas.top>，使用 `built-in/admin` 登录，可管理用户、组织、应用、登录方式、上游 OAuth 等。
+
+### 3.2 同步账号
+
+删除旧的 Tinyauth 后，游戏通过专用 Casdoor 组织管理员 `wenmo_sync` 调用管理 API：
+
+- 用户 ID 固定为 `wenmo-<游戏用户 ID>`，与游戏 `oauth_identities.subject` 一致。
+- 密码使用游戏数据库里的 bcrypt 哈希，并通过 `passwordType=bcrypt` 导入，Casdoor 不重新哈希。
+- 同步账号密码在服务器 `/opt/casdoor/sync-password.txt`，游戏端通过 `CASDOOR_SYNC_PASSWORD` 读取。
+
+首次迁移可手动批量创建用户；之后新注册、密码重置都会自动入队，由游戏后台任务重试同步。
+
+## 4. 注册与改密自动同步
+
+过渡期游戏注册仍走原来的游戏注册接口。注册成功后：
+
+1. 写入游戏账号和 `oauth_identities` 映射（`subject = wenmo-<用户ID>`）；
+2. 写入 `casdoor_sync_jobs` 待同步队列；
+3. 游戏后台任务每 5 秒处理队列，调用 Casdoor API 创建用户或更新密码；
+4. 失败时保留任务，15 秒后自动重试；`last_error` 记录失败原因；
+5. 游戏密码登录不依赖 Casdoor，Casdoor 故障期间注册和游戏密码登录仍可完成，通行证登录要等同步成功后才能使用。
+
+重置密码同样会更新 Casdoor 中的密码哈希，避免游戏密码和通行证密码不一致。
+
+同步日志前缀：`casdoor sync:`。可用 SQL 查看待同步任务：
+
+```sql
+SELECT user_id, attempts, last_error, last_attempt_at
+FROM casdoor_sync_jobs
+ORDER BY updated_at;
 ```
 
-把输出中的 Client ID / Client Secret 填入 `/opt/tinyauth/.env` 和游戏端 `.env`。Tinyauth 侧：
+## 5. 第三方 OAuth（可选）
 
-```env
-TINYAUTH_APPURL=https://auth.alistnas.top
-TINYAUTH_AUTH_SECURECOOKIE=true
-TINYAUTH_AUTH_SUBDOMAINSENABLED=false
-TINYAUTH_AUTH_TRUSTEDPROXIES=127.0.0.1,::1
-TINYAUTH_DATABASE_DRIVER=postgres
-TINYAUTH_DATABASE_PATH=postgresql://tinyauth:数据库密码@127.0.0.1:5432/tinyauth?sslmode=disable
-TINYAUTH_OIDC_CLIENTS_WENMO_CLIENTID=...
-TINYAUTH_OIDC_CLIENTS_WENMO_CLIENTSECRET=...
-TINYAUTH_OIDC_CLIENTS_WENMO_TRUSTEDREDIRECTURIS=https://game.alistnas.top/api/auth/oauth/callback
-TINYAUTH_OIDC_CLIENTS_WENMO_NAME=语文大比拼
+在 Casdoor 控制台的 Providers 中可添加 GitHub、Google、Linux.do 等上游身份源。以 GitHub OAuth App 为例，回调地址通常填写：
+
+```text
+https://auth.alistnas.top/callback
 ```
 
-`TRUSTEDPROXIES` 应填写 Tinyauth 前面 Nginx 的地址。当前 Nginx 以 host 网络运行并反代到 `127.0.0.1:9999`，所以是 `127.0.0.1,::1`。
+具体回调路径以 Casdoor 对应 Provider 页面显示为准。添加上游 OAuth 后，玩家可以在 Casdoor 页面选择第三方登录；是否自动创建 Casdoor 用户由 Provider 配置决定。游戏端仍按 Casdoor 返回的 `sub` 关联游戏账号。
 
-`/data` 必须持久化，里面保存 OIDC 签名密钥；删除它会导致所有 OIDC 客户端需要重新授权。登录会话和授权同意记录保存在 PostgreSQL 的 `tinyauth` 数据库中，Tinyauth 启动时会自动建表。
+## 6. 安全要点
 
-### 3.1 本地登录账号
-
-Tinyauth 本地账号用官方命令生成：
-
-```bash
-docker run --rm ghcr.io/tinyauthapp/tinyauth:v5.2.0 \
-  user create --username youruser --password 'StrongPassword' --docker
-```
-
-把输出的 `TINYAUTH_AUTH_USERS=...` 写入 `.env`。如需把 OAuth 身份关联到已有本站账号，可同时为该 Tinyauth 用户指定与本站账号一致的已验证邮箱：
-
-```env
-TINYAUTH_AUTH_USERATTRIBUTES_YOURUSER_NAME=管理员
-TINYAUTH_AUTH_USERATTRIBUTES_YOURUSER_EMAIL=admin@example.com
-```
-
-邮箱大小写不敏感，但必须与本站账号 `users.email` 相同，并且 `email_verified_at` 已设置。
-
-### 3.2 上游 OAuth（GitHub / Google 等）
-
-账号密码方式之外，Tinyauth 可配置外部 OAuth。以 GitHub OAuth App 为例：
-
-1. 在 GitHub 创建 OAuth App，Authorization callback URL 填  
-   `https://auth.alistnas.top/api/oauth/callback/github`
-2. 在 `/opt/tinyauth/.env` 中增加：
-
-```env
-TINYAUTH_OAUTH_PROVIDERS_GITHUB_CLIENTID=...
-TINYAUTH_OAUTH_PROVIDERS_GITHUB_CLIENTSECRET=...
-```
-
-Google 使用 `TINYAUTH_OAUTH_PROVIDERS_GOOGLE_*`，回调地址为  
-`https://auth.alistnas.top/api/oauth/callback/google`。其他遵循 OIDC 的服务可按 Tinyauth 文档配置 `AUTHURL` / `TOKENURL` / `USERINFOURL`。
-
-建议用 `TINYAUTH_OAUTH_WHITELIST` 限制允许登录的邮箱域名。例如：
-
-```env
-TINYAUTH_OAUTH_WHITELIST=example.com,example.org
-```
-
-配置后 `docker compose up -d --force-recreate` 生效。
-
-## 4. 过渡期：把游戏用户镜像到 Tinyauth
-
-过渡期保留游戏密码登录，同时把所有正式游戏用户复制到 Tinyauth 本地账号，让用户可以用同一套用户名和密码走通行证登录。
-
-当前生产使用 `/opt/tinyauth/data/users.txt`（`TINYAUTH_AUTH_USERSFILE=/data/users.txt`），每行一个 `username:bcrypt_hash`。该文件由同步脚本生成，不要手工编辑：
-
-```bash
-/opt/tinyauth/sync-game-users.py
-```
-
-仓库中的脚本副本位于 `deploy/sync-tinyauth-users.py`。
-
-脚本只处理 `is_guest=false AND status='active'` 的用户，不镜像访客。完成两件事：
-
-1. 把游戏数据库里的 bcrypt 密码哈希写入 `users.txt`；
-2. 按 Tinyauth 的 `sub` 规则 `uuid5(NAMESPACE_URL, "<username>:<client_id>")` 预先写入 `oauth_identities`，使该通行证登录直接进入同名游戏账号。
-
-因为身份映射已经预置，游戏用户不需要额外绑定邮箱才能用通行证登录。游戏密码登录仍走原来的 `/api/auth/login`，两条路径互不影响。Tinyauth 只在启动时读取 users 文件；文件变化时脚本会重建 Tinyauth 容器。会话保存在 PostgreSQL，重建不会丢会话，但正在进行的授权流程可能失败重试。
-
-注意：
-
-- 新用户注册、游戏内重置密码、禁用/启用账号后，需要重新运行同步脚本，Tinyauth 才会使用最新密码和用户状态；游戏密码登录立即生效。
-- `oauthadmin` 是单独保留的 Tinyauth 管理账号，通过 `TINYAUTH_AUTH_USERS` 加载，不在 `users.txt` 中；它也会关联到游戏里的 `admin`。
-- Tinyauth v5.2.0 没有 Web 管理后台，也没有管理员角色。所谓“管理”就是维护 `.env`、`users.txt` 和 OIDC 客户端；如果需要可视化增删用户或密码自助修改，需要另外部署 Pocket ID 或用户管理 sidecar。
-- Tinyauth v5.2.0 也没有本地用户自助注册页面。新增本地账号目前通过同步脚本写入 `users.txt`；如果要做网页自助注册，需要接入 GitHub/Google 等上游 OAuth，或另外部署支持注册的身份源。
-
-## 5. 安全要点
-
-- 游戏端使用授权码 + PKCE（S256）+ state + OIDC nonce；state 存放在 HMAC 签名、HttpOnly、SameSite=Lax 的 Cookie 中。
-- 只接受配置的 `OAUTH_ISSUER` 签发、且 `aud` 等于本站 Client ID 的 ID Token。
+- 游戏端使用授权码 + PKCE（S256）+ state + OIDC nonce；state 存在 HMAC 签名、HttpOnly、SameSite=Lax 的 Cookie 中。
+- 只接受配置的 `OAUTH_ISSUER` 签发且 `aud` 等于游戏 Client ID 的 ID Token。
 - 不自动信任 OAuth 传来的头像 URL；头像仍只能由本站上传。
-- 不要在没有 TLS 的域名上暴露 Tinyauth，也不要把 Client Secret 提交到仓库。
-- 日志只记录用户 ID 和是否新建/关联，不记录授权码、ID Token、密码或 Client Secret。
+- Casdoor 的 `built-in/admin` 密码、应用 Client Secret、同步账号密码和 `JWT_SECRET` 都只保存在服务器 `.env` / 密码文件中，权限 600。
+- 不要在没有 TLS 的域名上暴露 Casdoor，也不要把密码文件提交到仓库。
+- 如果 Casdoor 账号与游戏账号失去关联，可由管理员在游戏 `oauth_identities` 中核查；不要在未确认身份的情况下手工把外部身份绑定到高权限账号。

@@ -31,12 +31,19 @@
 | `REALTIME_ENABLED` | true | 是否启用在线房间/WebSocket/语音；Vercel 同样支持 |
 | `APP_BASE_URL` | http://localhost:8088 | 密码重置邮件里的站点地址 |
 | `OAUTH_ISSUER` | 空 | OAuth/OIDC 提供方 Issuer，例如 `https://auth.alistnas.top` |
-| `OAUTH_CLIENT_ID` | 空 | Tinyauth OIDC Client ID |
-| `OAUTH_CLIENT_SECRET` | 空 | Tinyauth OIDC Client Secret |
-| `OAUTH_REDIRECT_URL` | 空 | 默认 `APP_BASE_URL + /api/auth/oauth/callback`，需与 Tinyauth 信任回调一致 |
+| `OAUTH_CLIENT_ID` | 空 | Casdoor 应用 Client ID |
+| `OAUTH_CLIENT_SECRET` | 空 | Casdoor 应用 Client Secret |
+| `OAUTH_REDIRECT_URL` | 空 | 默认 `APP_BASE_URL + /api/auth/oauth/callback`，需与 Casdoor 应用 Redirect URLs 一致 |
 | `OAUTH_PROVIDER_NAME` | `OAuth` | 登录页按钮显示名称 |
 | `OAUTH_SCOPES` | `openid,profile,email` | OIDC scopes，逗号分隔 |
 | `OAUTH_AUTO_REGISTER` | `false` | 是否允许 OAuth 自动创建新账号；默认只关联已有验证邮箱账号 |
+| `CASDOOR_API_URL` | 空 | Casdoor API 地址；留空默认等于 `OAUTH_ISSUER` |
+| `CASDOOR_ORG` | 空 | 游戏用户所在 Casdoor 组织，例如 `wenmo` |
+| `CASDOOR_APP` | 空 | Casdoor 应用名，例如 `app-wenmo` |
+| `CASDOOR_SYNC_USER` | 空 | 有组织管理员权限的 Casdoor 同步账号 |
+| `CASDOOR_SYNC_PASSWORD` | 空 | 同步账号密码（仅用于服务器端调用 Casdoor 管理 API） |
+
+游戏注册/重置密码会写入 `casdoor_sync_jobs` 队列，由后台 worker 自动同步到 Casdoor。Casdoor 部署、应用和账号迁移见 [OAuth / Casdoor 登录](OAUTH.md)。
 | `SMTP_HOST` | 空 | 重置密码 SMTP 主机；不配置时链接写入服务端日志 |
 | `SMTP_PORT` | 587 | SMTP 端口 |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | 空 | SMTP 账号 |

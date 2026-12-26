@@ -53,6 +53,11 @@ type Config struct {
 	OAuthProviderName      string
 	OAuthScopes            []string
 	OAuthAutoRegister      bool
+	CasdoorAPIURL          string
+	CasdoorOrg             string
+	CasdoorApp             string
+	CasdoorSyncUser        string
+	CasdoorSyncPassword    string
 	SMTPHost               string
 	SMTPPort               int
 	SMTPTLS                bool
@@ -79,53 +84,58 @@ func Load() (*Config, error) {
 
 	isVercel := os.Getenv("VERCEL") != "" || os.Getenv("VERCEL_ENV") != "" || os.Getenv("VERCEL_URL") != ""
 	cfg := &Config{
-		Env:               env("APP_ENV", "development"),
-		Addr:              env("SERVER_ADDR", ":8080"),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		DBMaxConns:        int32(envInt("DB_MAX_CONNS", 20)),
-		AutoMigrate:       envBool("AUTO_MIGRATE", true),
-		SeedAdmin:         envBool("SEED_ADMIN", true),
-		AdminUsername:     env("ADMIN_USERNAME", "admin"),
-		AdminPassword:     env("ADMIN_PASSWORD", "Wenmo@2026"),
-		AdminNickname:     env("ADMIN_NICKNAME", "管理员"),
-		JWTSecret:         env("JWT_SECRET", ""),
-		TokenTTL:          envDuration("TOKEN_TTL", 7*24*time.Hour),
-		WSTicketTTL:       envDuration("WS_TICKET_TTL", 90*time.Second),
-		AllowedOrigins:    envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
-		TrustedProxies:    envList("TRUSTED_PROXIES", nil),
-		WebDist:           env("WEB_DIST", ""),
-		ServeWeb:          envBool("SERVE_WEB", true),
-		FrontendBuildID:   env("FRONTEND_BUILD_ID", ""),
-		GameMinPlayers:    envInt("GAME_MIN_PLAYERS", 2),
-		GameMaxPlayers:    envInt("GAME_MAX_PLAYERS", 6),
-		DefaultRounds:     envInt("GAME_DEFAULT_ROUNDS", 8),
-		DefaultSeconds:    envInt("GAME_DEFAULT_SECONDS", 20),
-		STUNURLs:          envList("STUN_URLS", []string{"stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"}),
-		TURNURL:           os.Getenv("TURN_URL"),
-		TURNUsername:      os.Getenv("TURN_USERNAME"),
-		TURNCredential:    os.Getenv("TURN_CREDENTIAL"),
-		ServerTimeZone:    env("TZ", "Asia/Shanghai"),
-		MaxUploadBytes:    envInt64("MAX_UPLOAD_BYTES", 32<<20),
-		VoiceFrameMaxLen:  envInt("VOICE_FRAME_MAX_BYTES", 4096),
-		RealtimeEnabled:   envBool("REALTIME_ENABLED", true),
-		Vercel:            isVercel,
-		AppBaseURL:        env("APP_BASE_URL", "http://localhost:8088"),
-		OAuthIssuer:       env("OAUTH_ISSUER", ""),
-		OAuthClientID:     env("OAUTH_CLIENT_ID", ""),
-		OAuthClientSecret: env("OAUTH_CLIENT_SECRET", ""),
-		OAuthRedirectURL:  env("OAUTH_REDIRECT_URL", ""),
-		OAuthProviderName: env("OAUTH_PROVIDER_NAME", "OAuth"),
-		OAuthScopes:       envList("OAUTH_SCOPES", []string{"openid", "profile", "email"}),
-		OAuthAutoRegister: envBool("OAUTH_AUTO_REGISTER", false),
-		SMTPHost:          env("SMTP_HOST", ""),
-		SMTPPort:          envInt("SMTP_PORT", 587),
-		SMTPTLS:           envBool("SMTP_TLS", false),
-		SMTPUsername:      env("SMTP_USERNAME", ""),
-		SMTPPassword:      os.Getenv("SMTP_PASSWORD"),
-		MailFrom:          env("MAIL_FROM", ""),
-		UploadDir:         env("UPLOAD_DIR", "data/uploads"),
-		IPLocationEnabled: envBool("IP_LOCATION_ENABLED", true),
-		IPDBPath:          env("IP_DB_PATH", "data/ip2region_v4.xdb"),
+		Env:                 env("APP_ENV", "development"),
+		Addr:                env("SERVER_ADDR", ":8080"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		DBMaxConns:          int32(envInt("DB_MAX_CONNS", 20)),
+		AutoMigrate:         envBool("AUTO_MIGRATE", true),
+		SeedAdmin:           envBool("SEED_ADMIN", true),
+		AdminUsername:       env("ADMIN_USERNAME", "admin"),
+		AdminPassword:       env("ADMIN_PASSWORD", "Wenmo@2026"),
+		AdminNickname:       env("ADMIN_NICKNAME", "管理员"),
+		JWTSecret:           env("JWT_SECRET", ""),
+		TokenTTL:            envDuration("TOKEN_TTL", 7*24*time.Hour),
+		WSTicketTTL:         envDuration("WS_TICKET_TTL", 90*time.Second),
+		AllowedOrigins:      envList("ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8080", "http://127.0.0.1:8080"}),
+		TrustedProxies:      envList("TRUSTED_PROXIES", nil),
+		WebDist:             env("WEB_DIST", ""),
+		ServeWeb:            envBool("SERVE_WEB", true),
+		FrontendBuildID:     env("FRONTEND_BUILD_ID", ""),
+		GameMinPlayers:      envInt("GAME_MIN_PLAYERS", 2),
+		GameMaxPlayers:      envInt("GAME_MAX_PLAYERS", 6),
+		DefaultRounds:       envInt("GAME_DEFAULT_ROUNDS", 8),
+		DefaultSeconds:      envInt("GAME_DEFAULT_SECONDS", 20),
+		STUNURLs:            envList("STUN_URLS", []string{"stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"}),
+		TURNURL:             os.Getenv("TURN_URL"),
+		TURNUsername:        os.Getenv("TURN_USERNAME"),
+		TURNCredential:      os.Getenv("TURN_CREDENTIAL"),
+		ServerTimeZone:      env("TZ", "Asia/Shanghai"),
+		MaxUploadBytes:      envInt64("MAX_UPLOAD_BYTES", 32<<20),
+		VoiceFrameMaxLen:    envInt("VOICE_FRAME_MAX_BYTES", 4096),
+		RealtimeEnabled:     envBool("REALTIME_ENABLED", true),
+		Vercel:              isVercel,
+		AppBaseURL:          env("APP_BASE_URL", "http://localhost:8088"),
+		OAuthIssuer:         env("OAUTH_ISSUER", ""),
+		OAuthClientID:       env("OAUTH_CLIENT_ID", ""),
+		OAuthClientSecret:   env("OAUTH_CLIENT_SECRET", ""),
+		OAuthRedirectURL:    env("OAUTH_REDIRECT_URL", ""),
+		OAuthProviderName:   env("OAUTH_PROVIDER_NAME", "OAuth"),
+		OAuthScopes:         envList("OAUTH_SCOPES", []string{"openid", "profile", "email"}),
+		OAuthAutoRegister:   envBool("OAUTH_AUTO_REGISTER", false),
+		CasdoorAPIURL:       env("CASDOOR_API_URL", ""),
+		CasdoorOrg:          env("CASDOOR_ORG", ""),
+		CasdoorApp:          env("CASDOOR_APP", ""),
+		CasdoorSyncUser:     env("CASDOOR_SYNC_USER", ""),
+		CasdoorSyncPassword: os.Getenv("CASDOOR_SYNC_PASSWORD"),
+		SMTPHost:            env("SMTP_HOST", ""),
+		SMTPPort:            envInt("SMTP_PORT", 587),
+		SMTPTLS:             envBool("SMTP_TLS", false),
+		SMTPUsername:        env("SMTP_USERNAME", ""),
+		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
+		MailFrom:            env("MAIL_FROM", ""),
+		UploadDir:           env("UPLOAD_DIR", "data/uploads"),
+		IPLocationEnabled:   envBool("IP_LOCATION_ENABLED", true),
+		IPDBPath:            env("IP_DB_PATH", "data/ip2region_v4.xdb"),
 		IPDBURLs: envList("IP_DB_URLS", []string{
 			"https://fastly.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
 			"https://gcore.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb",
@@ -200,6 +210,10 @@ func Load() (*Config, error) {
 	cfg.LoadTestExemptAccounts = compact(cfg.LoadTestExemptAccounts)
 	cfg.OAuthIssuer = strings.TrimRight(strings.TrimSpace(cfg.OAuthIssuer), "/")
 	cfg.OAuthScopes = compact(cfg.OAuthScopes)
+	cfg.CasdoorAPIURL = strings.TrimRight(strings.TrimSpace(cfg.CasdoorAPIURL), "/")
+	if cfg.CasdoorAPIURL == "" {
+		cfg.CasdoorAPIURL = cfg.OAuthIssuer
+	}
 	if cfg.OAuthRedirectURL == "" && strings.TrimSpace(cfg.AppBaseURL) != "" {
 		cfg.OAuthRedirectURL = strings.TrimRight(cfg.AppBaseURL, "/") + "/api/auth/oauth/callback"
 	}
@@ -224,6 +238,14 @@ func Load() (*Config, error) {
 func (c *Config) OAuthEnabled() bool {
 	return c != nil && c.OAuthIssuer != "" && c.OAuthClientID != "" &&
 		c.OAuthClientSecret != "" && c.OAuthRedirectURL != ""
+}
+
+// CasdoorSyncEnabled reports whether the game can provision matching Casdoor
+// accounts and password hashes for registrations and password resets.
+func (c *Config) CasdoorSyncEnabled() bool {
+	return c != nil && c.OAuthEnabled() && c.CasdoorAPIURL != "" &&
+		c.CasdoorOrg != "" && c.CasdoorApp != "" &&
+		c.CasdoorSyncUser != "" && c.CasdoorSyncPassword != ""
 }
 
 func env(key, fallback string) string {

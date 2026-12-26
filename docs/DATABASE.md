@@ -235,14 +235,29 @@ works 1 ───────< questions
 | id | BIGSERIAL PK | |
 | user_id | BIGINT FK users | 关联的本站账号 |
 | issuer | TEXT | OIDC Issuer |
-| subject | TEXT | 提供方用户唯一标识（Tinyauth 的 `sub`） |
+| subject | TEXT | 提供方用户唯一标识（Casdoor 的 `sub`；游戏用户固定为 `wenmo-<users.id>`） |
 | email | TEXT | 最近一次登录时的 OAuth 邮箱，仅用于排障/审计 |
 | created_at | TIMESTAMPTZ | 首次绑定时间 |
 | last_login_at | TIMESTAMPTZ | 最近一次 OAuth 登录时间 |
 
 索引：`UNIQUE(issuer, subject)`、`idx_oauth_identities_user(user_id)`。
 
-### 4.13 新增索引
+### 4.13 casdoor_sync_jobs
+
+过渡期 Casdoor 账号/密码同步队列。注册或重置密码后写入，后台 worker 成功后删除记录。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| user_id | BIGINT PK FK users | 需要同步的游戏账号 |
+| created_at | TIMESTAMPTZ | 首次入队时间 |
+| updated_at | TIMESTAMPTZ | 最近入队/重试时间 |
+| attempts | INTEGER | 同步尝试次数 |
+| last_error | TEXT | 最近一次失败原因 |
+| last_attempt_at | TIMESTAMPTZ | 最近尝试时间，用于 15 秒退避 |
+
+索引：`idx_casdoor_sync_due(last_attempt_at, updated_at)`。
+
+### 4.14 新增索引
 
 ```sql
 idx_w_book(book)

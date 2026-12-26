@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"wenmo-arena/internal/auth"
+	"wenmo-arena/internal/casdoor"
 	"wenmo-arena/internal/httpx"
 	"wenmo-arena/internal/models"
 	"wenmo-arena/internal/store"
@@ -56,6 +58,15 @@ func (h *Handler) register(c *gin.Context) {
 		}
 		httpx.StoreError(c, err)
 		return
+	}
+	if h.deps.Config.CasdoorSyncEnabled() {
+		if err := h.deps.Store.UpsertOAuthIdentity(c.Request.Context(), u.ID,
+			h.deps.Config.OAuthIssuer, casdoor.Subject(u.ID), ""); err != nil {
+			log.Printf("casdoor sync: link new user=%d: %v", u.ID, err)
+		}
+		if err := h.deps.Store.EnqueueCasdoorSync(c.Request.Context(), u.ID); err != nil {
+			log.Printf("casdoor sync: enqueue new user=%d: %v", u.ID, err)
+		}
 	}
 	h.deps.RememberUserIP(c, &u)
 	h.deps.Activity(c, &u, models.ActivityEvent{EventType: "register"})

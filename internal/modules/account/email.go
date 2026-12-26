@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"wenmo-arena/internal/auth"
+	"wenmo-arena/internal/casdoor"
 	"wenmo-arena/internal/httpx"
 	"wenmo-arena/internal/store"
 )
@@ -240,9 +241,19 @@ func (h *Handler) resetPassword(c *gin.Context) {
 		return
 	}
 	sum := sha256.Sum256([]byte(req.Token))
-	if err := h.deps.Store.ResetPassword(c.Request.Context(), hex.EncodeToString(sum[:]), hash); err != nil {
+	userID, err := h.deps.Store.ResetPassword(c.Request.Context(), hex.EncodeToString(sum[:]), hash)
+	if err != nil {
 		httpx.Abort(c, http.StatusBadRequest, "重置链接已失效或已使用")
 		return
+	}
+	if h.deps.Config.CasdoorSyncEnabled() {
+		if err := h.deps.Store.UpsertOAuthIdentity(c.Request.Context(), userID,
+			h.deps.Config.OAuthIssuer, casdoor.Subject(userID), ""); err != nil {
+			log.Printf("casdoor sync: link reset user=%d: %v", userID, err)
+		}
+		if err := h.deps.Store.EnqueueCasdoorSync(c.Request.Context(), userID); err != nil {
+			log.Printf("casdoor sync: enqueue reset user=%d: %v", userID, err)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

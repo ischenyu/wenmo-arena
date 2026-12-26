@@ -103,25 +103,28 @@ func (s *Store) CreatePasswordReset(ctx context.Context, id string, userID int64
 }
 
 // ResetPassword consumes a one-time reset token and updates the password.
-func (s *Store) ResetPassword(ctx context.Context, tokenHash, passwordHash string) error {
+func (s *Store) ResetPassword(ctx context.Context, tokenHash, passwordHash string) (int64, error) {
 	tx := s.DB.WithContext(ctx).Begin()
 	if tx.Error != nil {
-		return tx.Error
+		return 0, tx.Error
 	}
 	defer func() { _ = tx.Rollback() }()
 	var userID int64
 	err := tx.Raw(`SELECT user_id FROM password_resets
 		WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() FOR UPDATE`, tokenHash).Row().Scan(&userID)
 	if err != nil {
-		return mapErr(err)
+		return 0, mapErr(err)
 	}
 	if err := tx.Exec(`UPDATE users SET password_hash=$2 WHERE id=$1`, userID, passwordHash).Error; err != nil {
-		return err
+		return 0, err
 	}
 	if err := tx.Exec(`UPDATE password_resets SET used_at=now() WHERE token_hash=$1`, tokenHash).Error; err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return 0, err
+	}
+	return userID, nil
 }
 
 func (s *Store) DisableUser(ctx context.Context, userID int64, reason string) error {
