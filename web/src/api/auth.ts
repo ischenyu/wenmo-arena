@@ -1,5 +1,14 @@
 import { request, upload } from './client'
-import type { AuthResponse, ICEConfig, MatchHistory, PublicProfile, User, WSTicket } from '@/types'
+import { API_BASE } from '@/config/server'
+import type {
+  AuthResponse,
+  ICEConfig,
+  MatchHistory,
+  OAuthLoginResponse,
+  PublicProfile,
+  User,
+  WSTicket,
+} from '@/types'
 
 export const authApi = {
   register: (payload: { username: string; password: string; nickname: string }) =>
@@ -8,6 +17,14 @@ export const authApi = {
     request<AuthResponse>('/auth/login', { method: 'POST', body: payload, quietAuth: true }),
   guest: (payload: { nickname?: string } = {}) =>
     request<AuthResponse>('/auth/guest', { method: 'POST', body: payload, quietAuth: true }),
+  oauthStartURL: (redirect = '/') =>
+    `${API_BASE}/auth/oauth/start?redirect=${encodeURIComponent(redirect)}`,
+  oauthExchange: (code: string) =>
+    request<OAuthLoginResponse>('/auth/oauth/exchange', {
+      method: 'POST',
+      body: { code },
+      quietAuth: true,
+    }),
   me: () => request<{ user: User }>('/auth/me'),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   wsTicket: () => request<WSTicket>('/auth/ws-ticket', { method: 'POST' }),

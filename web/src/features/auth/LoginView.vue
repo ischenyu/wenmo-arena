@@ -2,7 +2,19 @@
 import SealLogo from '@/components/user/SealLogo.vue'
 import { useLogin } from './composables/useLogin'
 
-const { auth, mode, showPassword, error, meta, form, switchMode, submit } = useLogin()
+const {
+  auth,
+  mode,
+  showPassword,
+  error,
+  meta,
+  oauthEnabled,
+  oauthProviderName,
+  form,
+  switchMode,
+  submit,
+  startOAuth,
+} = useLogin()
 </script>
 
 <template>
@@ -173,6 +185,17 @@ const { auth, mode, showPassword, error, meta, form, switchMode, submit } = useL
               {{ auth.loading ? '请稍候…' : mode === 'login' ? '登录' : '注册' }}
             </button>
           </form>
+
+          <template v-if="oauthEnabled">
+            <div class="oauth-divider"><span>或</span></div>
+            <button type="button" class="btn btn-lg oauth-btn" @click="startOAuth">
+              <span class="oauth-mark">O</span>
+              使用 {{ oauthProviderName }} 登录
+            </button>
+            <p class="oauth-note">
+              已绑定验证邮箱的账号可直接登录；首次使用请先用密码登录并绑定邮箱。
+            </p>
+          </template>
 
           <p v-if="mode === 'login'" class="forgot-link">
             <RouterLink to="/forgot-password">忘记密码？</RouterLink>

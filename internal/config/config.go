@@ -46,6 +46,13 @@ type Config struct {
 	RealtimeEnabled        bool
 	Vercel                 bool
 	AppBaseURL             string
+	OAuthIssuer            string
+	OAuthClientID          string
+	OAuthClientSecret      string
+	OAuthRedirectURL       string
+	OAuthProviderName      string
+	OAuthScopes            []string
+	OAuthAutoRegister      bool
 	SMTPHost               string
 	SMTPPort               int
 	SMTPTLS                bool
@@ -103,6 +110,13 @@ func Load() (*Config, error) {
 		RealtimeEnabled:   envBool("REALTIME_ENABLED", true),
 		Vercel:            isVercel,
 		AppBaseURL:        env("APP_BASE_URL", "http://localhost:8088"),
+		OAuthIssuer:       env("OAUTH_ISSUER", ""),
+		OAuthClientID:     env("OAUTH_CLIENT_ID", ""),
+		OAuthClientSecret: env("OAUTH_CLIENT_SECRET", ""),
+		OAuthRedirectURL:  env("OAUTH_REDIRECT_URL", ""),
+		OAuthProviderName: env("OAUTH_PROVIDER_NAME", "OAuth"),
+		OAuthScopes:       envList("OAUTH_SCOPES", []string{"openid", "profile", "email"}),
+		OAuthAutoRegister: envBool("OAUTH_AUTO_REGISTER", false),
 		SMTPHost:          env("SMTP_HOST", ""),
 		SMTPPort:          envInt("SMTP_PORT", 587),
 		SMTPTLS:           envBool("SMTP_TLS", false),
@@ -184,6 +198,11 @@ func Load() (*Config, error) {
 	cfg.IPDBURLs = compact(cfg.IPDBURLs)
 	cfg.LoadTestExemptIPs = compact(cfg.LoadTestExemptIPs)
 	cfg.LoadTestExemptAccounts = compact(cfg.LoadTestExemptAccounts)
+	cfg.OAuthIssuer = strings.TrimRight(strings.TrimSpace(cfg.OAuthIssuer), "/")
+	cfg.OAuthScopes = compact(cfg.OAuthScopes)
+	if cfg.OAuthRedirectURL == "" && strings.TrimSpace(cfg.AppBaseURL) != "" {
+		cfg.OAuthRedirectURL = strings.TrimRight(cfg.AppBaseURL, "/") + "/api/auth/oauth/callback"
+	}
 	if cfg.IPDBMaxAge <= 0 {
 		cfg.IPDBMaxAge = 7 * 24 * time.Hour
 	}
@@ -197,6 +216,14 @@ func Load() (*Config, error) {
 		cfg.LeaderboardMinGames = 5
 	}
 	return cfg, nil
+}
+
+// OAuthEnabled reports whether the external identity provider is fully
+// configured. Leaving any of the three required values empty keeps the
+// password login flow unchanged and hides the OAuth button.
+func (c *Config) OAuthEnabled() bool {
+	return c != nil && c.OAuthIssuer != "" && c.OAuthClientID != "" &&
+		c.OAuthClientSecret != "" && c.OAuthRedirectURL != ""
 }
 
 func env(key, fallback string) string {

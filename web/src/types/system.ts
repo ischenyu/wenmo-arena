@@ -32,6 +32,8 @@ export interface PublicConfig {
   serverTime: number
   voiceRelayAvailable: boolean
   realtimeEnabled: boolean
+  oauthEnabled: boolean
+  oauthProviderName: string
   deployment: 'selfhosted' | 'vercel'
   music: { lobby: string; game: string }
 }

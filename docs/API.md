@@ -74,6 +74,8 @@ Content-Type: application/json
 
 响应还包含 `version`、`buildVersion`、`gitCommit`、`gitCommitShort`、`gitCommitDate`、`releases`（由构建时 Git 历史生成的更新记录）与 `buildId`（前端 `index.html` 构建标识）。前端用 `gitCommitShort` 显示当前构建版本，并在首次看到新提交时弹出功能更新；`buildId` 仍用于静态资源版本刷新。该接口返回 `Cache-Control: no-store`。
 
+另有 `oauthEnabled` 与 `oauthProviderName`：前者表示 OAuth/OIDC 是否配置完整，后者是登录页按钮上的提供方名称。
+
 ### GET `/api/users/:id`
 
 公开玩家主页，只返回非访客、状态正常的玩家。响应包含昵称、头像、IP 属地、积分、对局数、胜局、加入时间，以及最近 10 场公开对局；不返回邮箱、封禁原因或原始 IP。
@@ -263,6 +265,39 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 ```
 
 成功 200，结构同上。
+
+### GET `/api/auth/oauth/start?redirect=/`
+
+发起 OIDC 登录。成功时 `302` 跳转到外部身份提供方（当前为 Tinyauth），并设置短时、HttpOnly、SameSite=Lax 的 state Cookie。`redirect` 只接受本站相对路径，非法值会回退为 `/`。
+
+未配置 OAuth 时返回登录页错误参数 `oauth_error=unavailable`，不会影响密码登录。
+
+### GET `/api/auth/oauth/callback`
+
+身份提供方回调。校验 state 和 PKCE，兑换并校验 ID Token 后，重定向到前端 `/oauth/callback?code=...`（一次性、约 2 分钟有效的换票码）。该接口不需要客户端直接调用。
+
+失败时重定向到 `/login?oauth_error=...`，可能值包括 `state`、`denied`、`exchange`、`not_linked`、`disabled`。
+
+### POST `/api/auth/oauth/exchange`
+
+用前端回调页拿到的一次性 `code` 换取本站 Token：
+
+```json
+{ "code": "一次性换票码" }
+```
+
+成功 200：
+
+```json
+{
+  "token": "eyJ...",
+  "expiresAt": "2027-01-02T06:00:00Z",
+  "user": { "id": 781, "username": "admin", "nickname": "管理员", "role": "admin" },
+  "redirect": "/profile"
+}
+```
+
+`OAUTH_AUTO_REGISTER=false`（默认）时只允许已通过已验证邮箱关联的本站账号登录，不会自动创建账号。开启后新 OAuth 用户会获得默认 `player` 角色。
 
 ### GET `/api/auth/me`
 

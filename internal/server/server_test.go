@@ -26,17 +26,20 @@ func TestRoutesAreMountedByFeatureModules(t *testing.T) {
 	s := New(cfg, nil, auth.New("01234567890123456789012345678901", 0, 0), fakeHub{}, nil)
 	routes := s.router.Routes()
 	want := map[string]bool{
-		"GET /api/config":              false,
-		"GET /api/works":               false,
-		"GET /api/books":               false,
-		"POST /api/auth/login":         false,
-		"POST /api/auth/guest":         false,
-		"GET /api/users/:id":           false,
-		"POST /api/practice":           false,
-		"POST /api/face-to-face/local": false,
-		"GET /api/admin/stats":         false,
-		"POST /api/admin/questions":    false,
-		"GET /ws":                      false,
+		"GET /api/config":               false,
+		"GET /api/works":                false,
+		"GET /api/books":                false,
+		"POST /api/auth/login":          false,
+		"POST /api/auth/guest":          false,
+		"GET /api/auth/oauth/start":     false,
+		"GET /api/auth/oauth/callback":  false,
+		"POST /api/auth/oauth/exchange": false,
+		"GET /api/users/:id":            false,
+		"POST /api/practice":            false,
+		"POST /api/face-to-face/local":  false,
+		"GET /api/admin/stats":          false,
+		"POST /api/admin/questions":     false,
+		"GET /ws":                       false,
 	}
 	for _, route := range routes {
 		key := route.Method + " " + route.Path

@@ -35,7 +35,12 @@ let buildPollTimer: number | undefined
 let reloadTimer: number | undefined
 let reloading = false
 const showConnectionBanner = computed(
-  () => auth.isLoggedIn && app.realtimeEnabled && !socket.isOpen && route.name !== 'login',
+  () =>
+    auth.isLoggedIn &&
+    app.realtimeEnabled &&
+    !socket.isOpen &&
+    route.name !== 'login' &&
+    route.name !== 'oauth-callback',
 )
 const showRejoin = computed(() => auth.isLoggedIn && room.room && route.name !== 'room')
 const duplicateHint = ref(false)

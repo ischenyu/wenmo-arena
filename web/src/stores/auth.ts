@@ -80,6 +80,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function completeOAuth(code: string) {
+    loading.value = true
+    try {
+      const data = await api.oauthExchange(code)
+      applySession(data.token, data.user)
+      return { user: data.user, redirect: data.redirect }
+    } finally {
+      loading.value = false
+    }
+  }
+
   function applySession(nextToken: string, nextUser: User) {
     token.value = nextToken
     user.value = nextUser
@@ -161,6 +172,7 @@ export const useAuthStore = defineStore('auth', () => {
     createGuest,
     login,
     register,
+    completeOAuth,
     logout,
     expireToGuest,
     updateProfile,

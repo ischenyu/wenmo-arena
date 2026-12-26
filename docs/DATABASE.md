@@ -226,7 +226,23 @@ works 1 ───────< questions
 - `password_resets`：一次性密码重置 token 的 SHA-256 哈希、30 分钟过期时间。
 - `security_events`：请求频率、答题速度等异常事件与封禁审计。
 
-### 4.12 新增索引
+### 4.12 oauth_identities
+
+外部 OAuth/OIDC 身份与本站账号的绑定关系。`issuer + subject` 唯一，删除用户时级联删除。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGSERIAL PK | |
+| user_id | BIGINT FK users | 关联的本站账号 |
+| issuer | TEXT | OIDC Issuer |
+| subject | TEXT | 提供方用户唯一标识（Tinyauth 的 `sub`） |
+| email | TEXT | 最近一次登录时的 OAuth 邮箱，仅用于排障/审计 |
+| created_at | TIMESTAMPTZ | 首次绑定时间 |
+| last_login_at | TIMESTAMPTZ | 最近一次 OAuth 登录时间 |
+
+索引：`UNIQUE(issuer, subject)`、`idx_oauth_identities_user(user_id)`。
+
+### 4.13 新增索引
 
 ```sql
 idx_w_book(book)

@@ -26,6 +26,10 @@ export interface AuthResponse {
   guest?: boolean
 }
 
+export interface OAuthLoginResponse extends AuthResponse {
+  redirect: string
+}
+
 export interface PublicUser {
   id: number
   username: string

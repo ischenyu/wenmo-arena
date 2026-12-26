@@ -20,6 +20,12 @@ const router = createRouter({
       meta: { hideHeader: true, guestOnly: true },
     },
     {
+      path: '/oauth/callback',
+      name: 'oauth-callback',
+      component: () => import('@/features/auth/OAuthCallbackView.vue'),
+      meta: { hideHeader: true, hideMusic: true, hideGuestNotice: true },
+    },
+    {
       path: '/verify-email',
       name: 'verify-email',
       component: () => import('@/features/auth/VerifyEmailView.vue'),

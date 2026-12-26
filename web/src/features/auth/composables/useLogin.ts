@@ -1,6 +1,7 @@
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
 import { api } from '@/api'
 import type { MetaStats } from '@/types'
@@ -8,6 +9,7 @@ import { sfx } from '@/lib/sfx'
 
 export function useLogin() {
   const auth = useAuthStore()
+  const app = useAppStore()
   const ui = useUIStore()
   const route = useRoute()
   const router = useRouter()
@@ -16,6 +18,8 @@ export function useLogin() {
   const showPassword = ref(false)
   const error = ref('')
   const meta = ref<MetaStats>({ works: 69, questions: 2714, players: 0, matches: 0, online: 0 })
+  const oauthEnabled = computed(() => app.config?.oauthEnabled === true)
+  const oauthProviderName = computed(() => app.config?.oauthProviderName || 'OAuth')
 
   const form = reactive({
     username: '',
@@ -70,6 +74,12 @@ export function useLogin() {
     }
   }
 
+  function startOAuth() {
+    sfx.unlock()
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    window.location.href = api.oauthStartURL(redirect)
+  }
+
   onMounted(async () => {
     try {
       meta.value = await api.meta()
@@ -77,6 +87,17 @@ export function useLogin() {
       /* 登录页不阻塞 */
     }
     if (route.query.expired) error.value = '登录状态已失效，请重新登录'
+    if (typeof route.query.oauth_error === 'string') {
+      const messages: Record<string, string> = {
+        state: 'OAuth 登录请求已失效，请重新发起。',
+        denied: '已取消 OAuth 授权。',
+        not_linked: '该 OAuth 账号尚未关联本站账号。请先用密码登录并绑定邮箱，或联系管理员。',
+        disabled: '该账号已被停用，无法通过 OAuth 登录。',
+        unavailable: 'OAuth 登录暂不可用，请稍后再试或使用密码登录。',
+        exchange: 'OAuth 登录失败，请稍后再试。',
+      }
+      error.value = messages[route.query.oauth_error] || 'OAuth 登录失败，请稍后再试。'
+    }
   })
 
   return {
@@ -88,8 +109,11 @@ export function useLogin() {
     showPassword,
     error,
     meta,
+    oauthEnabled,
+    oauthProviderName,
     form,
     switchMode,
     submit,
+    startOAuth,
   }
 }

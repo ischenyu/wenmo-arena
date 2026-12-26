@@ -47,6 +47,8 @@ func (h *Handler) publicConfig(c *gin.Context) {
 		"serverTime":          time.Now().UnixMilli(),
 		"voiceRelayAvailable": cfg.RealtimeEnabled,
 		"realtimeEnabled":     cfg.RealtimeEnabled,
+		"oauthEnabled":        cfg.OAuthEnabled(),
+		"oauthProviderName":   cfg.OAuthProviderName,
 		"deployment":          deploymentName(cfg),
 		"music": gin.H{
 			"lobby": "/audio/lobby.wav",
