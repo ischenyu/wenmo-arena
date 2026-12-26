@@ -29,7 +29,7 @@ features/room/
 
 | 功能 | 页面 | 组合式函数 |
 | --- | --- | --- |
-| 登录注册 | `features/auth/` | `useLogin` / `useForgotPassword` / `useVerifyEmail` |
+| 通行证登录 | `features/auth/` | Casdoor 重定向 / `useForgotPassword` / `useVerifyEmail` |
 | 大厅 | `features/home/` | `useHome` |
 | 房间对战 | `features/room/` | `useRoom` |
 | 单人练习 | `features/practice/` | `usePractice` |
