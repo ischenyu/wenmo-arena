@@ -3,7 +3,7 @@
 语文大比拼既保留用户名密码登录，也可以把登录委托给自建的 [Tinyauth](https://tinyauth.app/)：
 
 ```text
-浏览器 ── 点击“使用 OAuth 登录” ──> 语文大比拼
+浏览器 ── 点击“天空岛通行证登录” ──> 语文大比拼
                                       │  302 /authorize + PKCE + state
                                       ▼
                                 https://auth.alistnas.top
@@ -32,7 +32,7 @@ OAUTH_ISSUER=https://auth.alistnas.top
 OAUTH_CLIENT_ID=从-tinyauth-oidc-create-得到
 OAUTH_CLIENT_SECRET=从-tinyauth-oidc-create-得到
 OAUTH_REDIRECT_URL=https://game.alistnas.top/api/auth/oauth/callback
-OAUTH_PROVIDER_NAME=OAuth
+OAUTH_PROVIDER_NAME=天空岛通行证
 OAUTH_SCOPES=openid,profile,email
 OAUTH_AUTO_REGISTER=false
 ```
@@ -132,7 +132,33 @@ TINYAUTH_OAUTH_WHITELIST=example.com,example.org
 
 配置后 `docker compose up -d --force-recreate` 生效。
 
-## 4. 安全要点
+## 4. 过渡期：把游戏用户镜像到 Tinyauth
+
+过渡期保留游戏密码登录，同时把所有正式游戏用户复制到 Tinyauth 本地账号，让用户可以用同一套用户名和密码走通行证登录。
+
+当前生产使用 `/opt/tinyauth/data/users.txt`（`TINYAUTH_AUTH_USERSFILE=/data/users.txt`），每行一个 `username:bcrypt_hash`。该文件由同步脚本生成，不要手工编辑：
+
+```bash
+/opt/tinyauth/sync-game-users.py
+```
+
+仓库中的脚本副本位于 `deploy/sync-tinyauth-users.py`。
+
+脚本只处理 `is_guest=false AND status='active'` 的用户，不镜像访客。完成两件事：
+
+1. 把游戏数据库里的 bcrypt 密码哈希写入 `users.txt`；
+2. 按 Tinyauth 的 `sub` 规则 `uuid5(NAMESPACE_URL, "<username>:<client_id>")` 预先写入 `oauth_identities`，使该通行证登录直接进入同名游戏账号。
+
+因为身份映射已经预置，游戏用户不需要额外绑定邮箱才能用通行证登录。游戏密码登录仍走原来的 `/api/auth/login`，两条路径互不影响。Tinyauth 只在启动时读取 users 文件；文件变化时脚本会重建 Tinyauth 容器。会话保存在 PostgreSQL，重建不会丢会话，但正在进行的授权流程可能失败重试。
+
+注意：
+
+- 新用户注册、游戏内重置密码、禁用/启用账号后，需要重新运行同步脚本，Tinyauth 才会使用最新密码和用户状态；游戏密码登录立即生效。
+- `oauthadmin` 是单独保留的 Tinyauth 管理账号，通过 `TINYAUTH_AUTH_USERS` 加载，不在 `users.txt` 中；它也会关联到游戏里的 `admin`。
+- Tinyauth v5.2.0 没有 Web 管理后台，也没有管理员角色。所谓“管理”就是维护 `.env`、`users.txt` 和 OIDC 客户端；如果需要可视化增删用户或密码自助修改，需要另外部署 Pocket ID 或用户管理 sidecar。
+- Tinyauth v5.2.0 也没有本地用户自助注册页面。新增本地账号目前通过同步脚本写入 `users.txt`；如果要做网页自助注册，需要接入 GitHub/Google 等上游 OAuth，或另外部署支持注册的身份源。
+
+## 5. 安全要点
 
 - 游戏端使用授权码 + PKCE（S256）+ state + OIDC nonce；state 存放在 HMAC 签名、HttpOnly、SameSite=Lax 的 Cookie 中。
 - 只接受配置的 `OAUTH_ISSUER` 签发、且 `aud` 等于本站 Client ID 的 ID Token。

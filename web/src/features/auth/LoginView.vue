@@ -190,10 +190,10 @@ const {
             <div class="oauth-divider"><span>或</span></div>
             <button type="button" class="btn btn-lg oauth-btn" @click="startOAuth">
               <span class="oauth-mark">O</span>
-              使用 {{ oauthProviderName }} 登录
+              <span>{{ oauthProviderName }}登录</span>
             </button>
             <p class="oauth-note">
-              已绑定验证邮箱的账号可直接登录；首次使用请先用密码登录并绑定邮箱。
+              过渡期同时支持游戏密码和 {{ oauthProviderName }}两种登录方式，不会自动创建新账号。
             </p>
           </template>
 
