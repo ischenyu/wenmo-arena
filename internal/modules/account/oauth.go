@@ -108,8 +108,13 @@ func (h *Handler) oauthCallback(c *gin.Context) {
 		email = valid
 		emailVerified = claims.EmailVerified
 	}
-	username := oauth.Username(claims.PreferredUsername, claims.Issuer, claims.Subject)
-	nickname := oauth.Nickname(claims.Name, claims.Nickname, claims.PreferredUsername, emailLocalPart(email))
+	usernameSource := claims.PreferredUsername
+	if usernameSource == "" {
+		usernameSource = claims.Name
+	}
+	username := oauth.Username(usernameSource, claims.Issuer, claims.Subject)
+	nickname := oauth.Nickname(claims.DisplayName, claims.Nickname, claims.Name,
+		claims.PreferredUsername, emailLocalPart(email))
 	passwordHash := ""
 	if h.deps.Config.OAuthAutoRegister {
 		passwordHash, err = auth.HashPassword(auth.RandomToken(32))

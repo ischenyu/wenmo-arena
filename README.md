@@ -56,7 +56,7 @@
 - **语音优先 P2P**：WebRTC Mesh 直连；9 秒内无法建立或链路失败时自动降级为 WebSocket PCM 服务器中转，也可手动切换。
 - **题库无缝接入**：兼容现有 `works` / `questions` 导入结构与 SHA-1 指纹，不破坏 `extract_pg.py` 的幂等导入。
 - **公告与邮箱找回**：后台发布大厅公告；账号可绑定邮箱，通过 30 分钟一次性链接重置密码。
-- **OAuth / 统一登录**：可对接自建 Casdoor（OIDC），登录页同时保留密码登录；支持在 Casdoor 配置 GitHub/Google 等上游身份源。过渡期游戏注册和重置密码会自动同步账号及 bcrypt 密码哈希到 Casdoor。默认只关联已有账号，不自动创建游戏账号。详见 [OAuth 登录](docs/OAUTH.md)。
+- **OAuth / 统一登录**：登录页只自动跳转自建 Casdoor（OIDC），注册与登录统一由 Casdoor 处理；首次通行证登录自动创建游戏账号。支持在 Casdoor 配置 GitHub/Google 等上游身份源。游戏内原有的注册/改密同步接口保留兼容。详见 [OAuth 登录](docs/OAUTH.md)。
 - **安全防护**：请求频率熔断、答题速度异常检测、自动封禁与安全事件记录；管理员可在后台查看。随机作答零期望计分、服务端答题计时、每小时对局上限、准确率排行榜与异常账号标记已接入；支持 `LOADTEST_EXEMPT_IPS` / `LOADTEST_EXEMPT_ACCOUNTS` 压测豁免列表，详见 [防刷分改造](docs/ANTI_CHEAT.md) 与 [压测工具](docs/LOADTEST.md)。
 - **统一管理**：管理员可管理作品、题目、公告、玩家角色与账号状态，查看实时统计和逐玩家行为时间线。
 - **视觉与氛围**：清新明亮的薄荷绿 UI、页面过渡、题卡揭晓动画、倒计时环、彩带动效、Web Audio 音效与双场景背景音乐。

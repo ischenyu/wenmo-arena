@@ -301,7 +301,7 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 }
 ```
 
-`OAUTH_AUTO_REGISTER=false`（默认）时只允许已通过已验证邮箱关联的本站账号登录，不会自动创建账号。开启后新 OAuth 用户会获得默认 `player` 角色。
+`OAUTH_AUTO_REGISTER=false` 时只允许已通过已验证邮箱关联的本站账号登录，不会自动创建账号。当前线上因注册统一走 Casdoor，设为 `true`；首次 OAuth 登录会自动创建默认 `player` 角色的游戏账号。
 
 ### GET `/api/auth/me`
 

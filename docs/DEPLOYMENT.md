@@ -36,7 +36,7 @@
 | `OAUTH_REDIRECT_URL` | 空 | 默认 `APP_BASE_URL + /api/auth/oauth/callback`，需与 Casdoor 应用 Redirect URLs 一致 |
 | `OAUTH_PROVIDER_NAME` | `OAuth` | 登录页按钮显示名称 |
 | `OAUTH_SCOPES` | `openid,profile,email` | OIDC scopes，逗号分隔 |
-| `OAUTH_AUTO_REGISTER` | `false` | 是否允许 OAuth 自动创建新账号；默认只关联已有验证邮箱账号 |
+| `OAUTH_AUTO_REGISTER` | `false` | 是否允许 OAuth 自动创建新账号；当前 Casdoor 注册流程在线上设为 `true`，首次通行证登录会创建游戏账号 |
 | `CASDOOR_API_URL` | 空 | Casdoor API 地址；留空默认等于 `OAUTH_ISSUER` |
 | `CASDOOR_ORG` | 空 | 游戏用户所在 Casdoor 组织，例如 `wenmo` |
 | `CASDOOR_APP` | 空 | Casdoor 应用名，例如 `app-wenmo` |

@@ -36,6 +36,7 @@ type Claims struct {
 	Subject           string `json:"sub"`
 	Issuer            string `json:"iss"`
 	Name              string `json:"name"`
+	DisplayName       string `json:"displayName"`
 	Nickname          string `json:"nickname"`
 	PreferredUsername string `json:"preferred_username"`
 	Email             string `json:"email"`
