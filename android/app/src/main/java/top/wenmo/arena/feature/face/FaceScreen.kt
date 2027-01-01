@@ -43,6 +43,7 @@ import top.wenmo.arena.network.FaceQuestion
 import top.wenmo.arena.network.FaceSide
 import top.wenmo.arena.network.MODE_EXTREME
 import top.wenmo.arena.network.MODE_STANDARD
+import top.wenmo.arena.ui.common.OptionItem
 import top.wenmo.arena.ui.common.OptionState
 import top.wenmo.arena.ui.common.SectionHeader
 import top.wenmo.arena.ui.common.TagChip
@@ -304,7 +305,12 @@ private fun FaceAnswerSection(mState: FaceUiState, mViewModel: FaceViewModel, mQ
     if (mQuestion.mode == "choice" && mQuestion.options.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(WenmoDimens.sm.dp)) {
             mQuestion.options.forEachIndexed { mIdx, mOption ->
-                OptionRow(mIdx, mOption, mSelectedIndex == mIdx) { mSelectedIndex = mIdx }
+                OptionItem(
+                    mIndex = mIdx,
+                    mText = mOption,
+                    mState = if (mSelectedIndex == mIdx) OptionState.SELECTED else OptionState.NORMAL,
+                    mOnClick = { mSelectedIndex = mIdx }
+                )
             }
         }
         WenmoButton(
@@ -323,23 +329,6 @@ private fun FaceAnswerSection(mState: FaceUiState, mViewModel: FaceViewModel, mQ
             mModifier = Modifier.fillMaxWidth(),
             mOnClick = { mViewModel.submitAnswer(null, mInputText.trim()) }
         )
-    }
-}
-
-@Composable
-private fun OptionRow(mIndex: Int, mText: String, mSelected: Boolean, mOnClick: () -> Unit) {
-    val mWenmo = LocalWenmoColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(if (mSelected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else mWenmo.card, RoundedCornerShape(WenmoDimens.cardRadius.dp))
-            .clickable { mOnClick() }
-            .padding(WenmoDimens.lg.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = ('A' + mIndex).toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.primary)
-        Spacer(Modifier.width(WenmoDimens.md.dp))
-        Text(text = mText, fontSize = 15.sp)
     }
 }
 

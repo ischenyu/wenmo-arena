@@ -2,13 +2,18 @@
 
 Kotlin + Jetpack Compose + [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN) 原生 Android 客户端，对接 [wenmo-arena](https://github.com/ischenyu/wenmo-arena) 服务端（默认部署地址 https://game.alistnas.top）。
 
-## 当前状态：v0.6.0（OAuth 登录态修复 + 毛玻璃悬浮底栏 + 关于页 + 应用内检查更新 + GitHub Actions 自动打包，含 76 个单元测试与签名 APK）
+## 当前状态：v0.6.1（修复关于页崩溃与长选项排版，含 76 个单元测试与签名 APK）
 
 - 构建链：AGP 9.5.3 + Gradle 9.6.0 + Kotlin 2.4.21 + compileSdk 37.1（Miuix 0.9.4 依赖链要求）
 - 依赖注入：**ServiceLocator 轻量 DI**（Hilt 与 AGP 9 内置 Kotlin 存在兼容问题，已弃用；引入复杂模块时可再评估）
 - 单元测试：76 个用例全部通过（`./gradlew testDevDebugUnitTest`）
 - 已产出签名 release APK（V2 签名，密钥库见下文）
 - UI 设计令牌与组件库见 `/workspace/语文大比拼-UI设计方案.md`
+
+### v0.6.1 修复
+
+- **关于页崩溃**：关于页头像使用 `painterResource(R.mipmap.ic_launcher)`，该资源在 API 26+ 解析为 adaptive-icon XML，而 Compose 的 `painterResource` 仅支持 VectorDrawable 与位图，打开页面即抛 `IllegalArgumentException: Only VectorDrawables and rasterized asset types are supported` 导致退出。改用独立的位图资源 `drawable-nodpi/ic_about_logo.png`（512×512），恢复正常。
+- **长选项排版**：答题选项卡（练习、房间、面对面）原本固定 48dp 高度且文本无行高，选项文本过长换行后会被裁切/压出卡片。改为最小高度 `heightIn(min = 48dp)`，文本可多行自适应增高（15sp/22sp 行高），字母角标与对错图标顶部对齐；面对面选项统一复用 `OptionItem`。
 
 ### v0.6.0 新增与优化
 

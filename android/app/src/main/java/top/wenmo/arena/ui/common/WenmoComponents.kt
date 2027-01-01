@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -446,16 +447,18 @@ fun OptionItem(
     Row(
         modifier = mModifier
             .fillMaxWidth()
-            .height(WenmoDimens.minTouch.dp)
+            // 选项文本可能很长：只设最小高度，内容换行时卡片随文字增高，避免固定 48dp 时文字被裁切/压出卡片
+            .heightIn(min = WenmoDimens.minTouch.dp)
             .clip(mShape)
             .background(mBg)
             .then(if (mHasBorder) Modifier.border(BorderStroke(2.dp, mBorderColor), mShape) else Modifier)
             .clickable(enabled = mEnabled) { mOnClick() }
             .padding(horizontal = WenmoDimens.lg.dp, vertical = WenmoDimens.md.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
         Box(
             modifier = Modifier
+                .padding(top = 1.dp)
                 .size(28.dp)
                 .background(mMarkColor.copy(alpha = 0.15f), CircleShape),
             contentAlignment = Alignment.Center
@@ -466,13 +469,16 @@ fun OptionItem(
         Text(
             text = mText,
             fontSize = 15.sp,
+            lineHeight = 22.sp,
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
         if (mState == OptionState.CORRECT) {
+            Spacer(Modifier.width(WenmoDimens.sm.dp))
             Icon(Icons.Filled.Check, contentDescription = "正确", tint = mWenmo.success, modifier = Modifier.size(20.dp))
         }
         if (mState == OptionState.WRONG) {
+            Spacer(Modifier.width(WenmoDimens.sm.dp))
             Icon(Icons.Filled.Close, contentDescription = "错误", tint = mWenmo.danger, modifier = Modifier.size(20.dp))
         }
     }

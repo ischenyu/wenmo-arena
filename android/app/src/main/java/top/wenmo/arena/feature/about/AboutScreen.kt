@@ -203,7 +203,9 @@ private fun AboutHeroCard() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Image(
-            painter = painterResource(R.mipmap.ic_launcher),
+            // 注意：这里不能用 R.mipmap.ic_launcher —— 它在 API 26+ 会解析为 adaptive-icon XML，
+            // Compose 的 painterResource 只支持 VectorDrawable 与位图，解析自适应图标会直接崩溃。
+            painter = painterResource(R.drawable.ic_about_logo),
             contentDescription = "应用图标",
             contentScale = ContentScale.Crop,
             modifier = Modifier
