@@ -1,5 +1,6 @@
 package top.wenmo.arena.ui.theme
 
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -14,6 +15,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -30,6 +37,12 @@ val LocalWenmoColors = staticCompositionLocalOf { mDefaultWenmo }
 
 /** 全局减弱动效开关（系统动画缩放为 0 或用户手动开启） */
 val LocalReduceMotion = staticCompositionLocalOf { false }
+
+/** 当前界面设计体系：组件封装层据此严格选择 Miuix 或 Material 3，绝不混用 */
+val LocalDesignStyle = staticCompositionLocalOf { DesignStyle.MIUI }
+
+/** 是否开启振动触感反馈 */
+val LocalHapticEnabled = staticCompositionLocalOf { true }
 
 /** 间距令牌（4pt 网格） */
 object WenmoDimens {
@@ -143,7 +156,165 @@ fun rememberSystemReducedMotion(): Boolean {
     }
 }
 
-/** 应用主题：按外观设置推导 Miuix 色板与扩展语义色 */
+/** 非动态取色时 Material You 的种子色配色 */
+private fun buildSeedM3Scheme(mTone: WenmoTone, mWenmo: WenmoColors, mIsDark: Boolean): ColorScheme =
+    if (mIsDark) {
+        darkColorScheme(
+            primary = mTone.primary,
+            onPrimary = mTone.onPrimary,
+            primaryContainer = mTone.primaryContainer,
+            onPrimaryContainer = mTone.primary,
+            secondaryContainer = mTone.variant,
+            onSecondaryContainer = mTone.onSurface,
+            surface = mTone.page,
+            onSurface = mTone.onSurface,
+            background = mTone.page,
+            onBackground = mTone.onSurface,
+            surfaceVariant = mTone.variant,
+            onSurfaceVariant = mTone.onSurfaceVariant,
+            surfaceContainerLowest = mTone.page,
+            surfaceContainerLow = mTone.card,
+            surfaceContainer = mTone.card,
+            surfaceContainerHigh = mTone.high,
+            surfaceContainerHighest = mTone.highest,
+            outline = mTone.outline,
+            outlineVariant = mWenmo.divider,
+            error = mWenmo.danger
+        )
+    } else {
+        lightColorScheme(
+            primary = mTone.primary,
+            onPrimary = mTone.onPrimary,
+            primaryContainer = mTone.primaryContainer,
+            onPrimaryContainer = mTone.primaryVariant,
+            secondaryContainer = mTone.variant,
+            onSecondaryContainer = mTone.onSurface,
+            surface = mTone.page,
+            onSurface = mTone.onSurface,
+            background = mTone.page,
+            onBackground = mTone.onSurface,
+            surfaceVariant = mTone.variant,
+            onSurfaceVariant = mTone.onSurfaceVariant,
+            surfaceContainerLowest = mTone.card,
+            surfaceContainerLow = mTone.card,
+            surfaceContainer = mTone.card,
+            surfaceContainerHigh = mTone.high,
+            surfaceContainerHighest = mTone.highest,
+            outline = mTone.outline,
+            outlineVariant = mWenmo.divider,
+            error = mWenmo.danger
+        )
+    }
+
+/** 把 Material 3 色板映射给 Miuix 色板，保证所有读取 MiuixTheme.colorScheme 的颜色与 MD3 完全一致 */
+private fun miuixColorsFromM3(mSpec: WenmoThemeSpec, m3: ColorScheme, mIsDark: Boolean): top.yukonga.miuix.kmp.theme.Colors {
+    val mBase = mSpec.colors
+    val mOnSurface = m3.onSurface
+    val mOnSummary = m3.onSurfaceVariant
+    val mCard = m3.surfaceContainer
+    return if (mIsDark) {
+        top.yukonga.miuix.kmp.theme.darkColorScheme(
+            primary = m3.primary,
+            onPrimary = m3.onPrimary,
+            primaryVariant = mBase.primaryVariant,
+            onPrimaryVariant = mBase.onPrimaryVariant,
+            error = m3.error,
+            onError = m3.onError,
+            errorContainer = m3.errorContainer,
+            onErrorContainer = m3.onErrorContainer,
+            disabledPrimary = mBase.disabledPrimary,
+            disabledOnPrimary = mBase.disabledOnPrimary,
+            disabledPrimaryButton = mBase.disabledPrimaryButton,
+            disabledOnPrimaryButton = mBase.disabledOnPrimaryButton,
+            disabledPrimarySlider = mBase.disabledPrimarySlider,
+            primaryContainer = m3.primaryContainer,
+            onPrimaryContainer = m3.onPrimaryContainer,
+            secondary = mBase.secondary,
+            onSecondary = mBase.onSecondary,
+            secondaryVariant = mBase.secondaryVariant,
+            onSecondaryVariant = mBase.onSecondaryVariant,
+            secondaryContainer = m3.surfaceContainerHigh,
+            onSecondaryContainer = mOnSummary,
+            secondaryContainerVariant = mBase.secondaryContainerVariant,
+            onSecondaryContainerVariant = mOnSummary,
+            tertiaryContainer = mBase.tertiaryContainer,
+            onTertiaryContainer = mBase.onTertiaryContainer,
+            tertiaryContainerVariant = mBase.tertiaryContainerVariant,
+            background = m3.surface,
+            onBackground = m3.onBackground,
+            onBackgroundVariant = mOnSummary,
+            surface = m3.surface,
+            onSurface = mOnSurface,
+            surfaceVariant = mCard,
+            onSurfaceSecondary = mBase.onSurfaceSecondary,
+            onSurfaceVariantSummary = mOnSummary,
+            onSurfaceVariantActions = mBase.onSurfaceVariantActions,
+            disabledOnSurface = mBase.disabledOnSurface,
+            surfaceContainer = mCard,
+            onSurfaceContainer = mOnSurface,
+            onSurfaceContainerVariant = mOnSummary,
+            surfaceContainerHigh = m3.surfaceContainerHigh,
+            onSurfaceContainerHigh = mOnSummary,
+            surfaceContainerHighest = m3.surfaceContainerHighest,
+            onSurfaceContainerHighest = mOnSurface,
+            outline = m3.outlineVariant,
+            dividerLine = m3.outlineVariant,
+            windowDimming = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f),
+            sliderBackground = mBase.sliderBackground
+        )
+    } else {
+        top.yukonga.miuix.kmp.theme.lightColorScheme(
+            primary = m3.primary,
+            onPrimary = m3.onPrimary,
+            primaryVariant = mBase.primaryVariant,
+            onPrimaryVariant = mBase.onPrimaryVariant,
+            error = m3.error,
+            onError = m3.onError,
+            errorContainer = m3.errorContainer,
+            onErrorContainer = m3.onErrorContainer,
+            disabledPrimary = mBase.disabledPrimary,
+            disabledOnPrimary = mBase.disabledOnPrimary,
+            disabledPrimaryButton = mBase.disabledPrimaryButton,
+            disabledOnPrimaryButton = mBase.disabledOnPrimaryButton,
+            disabledPrimarySlider = mBase.disabledPrimarySlider,
+            primaryContainer = m3.primaryContainer,
+            onPrimaryContainer = m3.onPrimaryContainer,
+            secondary = mBase.secondary,
+            onSecondary = mBase.onSecondary,
+            secondaryVariant = mBase.secondaryVariant,
+            onSecondaryVariant = mBase.onSecondaryVariant,
+            secondaryContainer = m3.surfaceContainerHigh,
+            onSecondaryContainer = mOnSummary,
+            secondaryContainerVariant = mBase.secondaryContainerVariant,
+            onSecondaryContainerVariant = mOnSummary,
+            tertiaryContainer = mBase.tertiaryContainer,
+            onTertiaryContainer = mBase.onTertiaryContainer,
+            tertiaryContainerVariant = mBase.tertiaryContainerVariant,
+            background = m3.surface,
+            onBackground = m3.onBackground,
+            onBackgroundVariant = mOnSummary,
+            surface = m3.surface,
+            onSurface = mOnSurface,
+            surfaceVariant = mCard,
+            onSurfaceSecondary = mBase.onSurfaceSecondary,
+            onSurfaceVariantSummary = mOnSummary,
+            onSurfaceVariantActions = mBase.onSurfaceVariantActions,
+            disabledOnSurface = mBase.disabledOnSurface,
+            surfaceContainer = mCard,
+            onSurfaceContainer = mOnSurface,
+            onSurfaceContainerVariant = mOnSummary,
+            surfaceContainerHigh = m3.surfaceContainerHigh,
+            onSurfaceContainerHigh = mOnSummary,
+            surfaceContainerHighest = m3.surfaceContainerHighest,
+            onSurfaceContainerHighest = mOnSurface,
+            outline = m3.outlineVariant,
+            dividerLine = m3.outlineVariant,
+            sliderBackground = mBase.sliderBackground
+        )
+    }
+}
+
+/** 应用主题：按外观设置提供 Miuix 或 Material 3 色板；两套令牌同时挂载，由适配层严格选用对应组件 */
 @Composable
 fun WenmoAppTheme(content: @Composable () -> Unit) {
     val mSettings by ServiceLocator.settings.settings.collectAsStateWithLifecycle()
@@ -158,12 +329,46 @@ fun WenmoAppTheme(content: @Composable () -> Unit) {
         buildThemeSpec(mSettings.hue, mSettings.saturation, mIsDark, mSettings.isAmoledDark)
     }
     val mContext = LocalContext.current
+    val mIsMD3 = mSettings.designStyle == DesignStyle.MATERIAL_YOU
+    val mUseDynamic = mIsMD3 && mSettings.isDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val m3Colors = remember(mIsMD3, mUseDynamic, mIsDark, mSpec) {
+        if (!mIsMD3) {
+            if (mIsDark) darkColorScheme(primary = mSpec.wenmo.info) else lightColorScheme(primary = mSpec.colors.primary)
+        } else if (mUseDynamic) {
+            if (mIsDark) dynamicDarkColorScheme(mContext) else dynamicLightColorScheme(mContext)
+        } else {
+            val mTone = deriveTone(mSettings.hue, mSettings.saturation, mIsDark, mSettings.isAmoledDark)
+            buildSeedM3Scheme(mTone, mSpec.wenmo, mIsDark)
+        }
+    }
+    val mMiuixColors = remember(mSpec, m3Colors, mIsMD3, mIsDark) {
+        if (mIsMD3) miuixColorsFromM3(mSpec, m3Colors, mIsDark) else mSpec.colors
+    }
+    val mWenmoFinal = remember(mSpec, m3Colors, mIsMD3, mIsDark) {
+        if (mIsMD3) WenmoColors(
+            card = m3Colors.surfaceContainer,
+            surfaceVariant = m3Colors.surfaceContainerHighest,
+            onSurfaceVariant = m3Colors.onSurfaceVariant,
+            success = mSpec.wenmo.success,
+            warning = mSpec.wenmo.warning,
+            danger = m3Colors.error,
+            info = if (mIsDark) hslColor(215f, 0.80f, 0.72f) else hslColor(215f, 0.72f, 0.40f),
+            gold = mSpec.wenmo.gold,
+            outline = m3Colors.outlineVariant,
+            divider = m3Colors.outlineVariant,
+            isDark = mIsDark
+        ) else mSpec.wenmo
+    }
     CompositionLocalProvider(
-        LocalWenmoColors provides mSpec.wenmo,
-        LocalReduceMotion provides mReduceMotion
+        LocalWenmoColors provides mWenmoFinal,
+        LocalReduceMotion provides mReduceMotion,
+        LocalDesignStyle provides mSettings.designStyle,
+        LocalHapticEnabled provides mSettings.isHapticFeedback
     ) {
-        MiuixTheme(colors = mSpec.colors) {
-            content()
+        MiuixTheme(colors = mMiuixColors) {
+            MaterialTheme(colorScheme = m3Colors) {
+                content()
+            }
         }
     }
 }

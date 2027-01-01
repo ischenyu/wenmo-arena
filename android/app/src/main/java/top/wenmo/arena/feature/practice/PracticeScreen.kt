@@ -21,7 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material3.Checkbox
+import top.wenmo.arena.ui.common.WCheckbox as Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import top.wenmo.arena.ui.common.WDialog as Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.widget.Toast
@@ -58,12 +58,12 @@ import top.wenmo.arena.ui.common.WenmoButton
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WSlider as Slider
+import top.wenmo.arena.ui.common.WSmallTitle as SmallTitle
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 单人练习页：配置 → 答题 → 结算 三段式 */

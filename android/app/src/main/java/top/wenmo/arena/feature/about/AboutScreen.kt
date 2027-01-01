@@ -56,11 +56,11 @@ import top.wenmo.arena.ui.common.WenmoHint
 import top.wenmo.arena.ui.common.WenmoIconBadge
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WCardDefaults as CardDefaults
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextButton as TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 关于页：应用信息、检查更新（GitHub / 国内代理下载）、外链与开源说明 */
@@ -479,7 +479,7 @@ private fun MirrorToggle(mPreferMirror: Boolean, mOnMirror: (Boolean) -> Unit) {
                 color = mWenmo.onSurfaceVariant
             )
         }
-        androidx.compose.material3.Switch(
+        top.wenmo.arena.ui.common.WSwitch(
             checked = mPreferMirror,
             onCheckedChange = mOnMirror
         )

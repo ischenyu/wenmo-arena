@@ -45,9 +45,9 @@ import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.common.backgroundUrl
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Text
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WCardDefaults as CardDefaults
+import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 其他玩家公开主页：资料、背景、成就与最近 10 场公开对局 */

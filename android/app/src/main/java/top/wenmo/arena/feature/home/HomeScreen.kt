@@ -46,11 +46,11 @@ import top.wenmo.arena.ui.common.WenmoIconBadge
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WCardDefaults as CardDefaults
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WIconButton as IconButton
+import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 首页：服务器状态卡 + 模式入口 + 公告 */

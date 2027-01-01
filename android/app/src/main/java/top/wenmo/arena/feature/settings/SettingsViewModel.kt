@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import top.wenmo.arena.di.ServiceLocator
 import top.wenmo.arena.di.SettingsRepository
 import top.wenmo.arena.ui.theme.BackAnimStyle
+import top.wenmo.arena.ui.theme.DesignStyle
 import top.wenmo.arena.ui.theme.ThemeMode
 import top.wenmo.arena.ui.theme.ThemePalette
 import top.wenmo.arena.ui.theme.UiSettings
@@ -33,6 +34,12 @@ class SettingsViewModel(
     fun setReduceMotion(mValue: Boolean) = mRepo.setReduceMotion(mValue)
 
     fun setSystemNotify(mValue: Boolean) = mRepo.setSystemNotify(mValue)
+
+    fun setDesignStyle(mValue: DesignStyle) = mRepo.setDesignStyle(mValue)
+
+    fun setDynamicColor(mValue: Boolean) = mRepo.setDynamicColor(mValue)
+
+    fun setHapticFeedback(mValue: Boolean) = mRepo.setHapticFeedback(mValue)
 
     fun reset() = mRepo.reset()
 }

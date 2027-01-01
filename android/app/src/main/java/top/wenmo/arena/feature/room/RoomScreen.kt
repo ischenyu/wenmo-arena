@@ -45,7 +45,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import top.wenmo.arena.ui.common.WDialog as Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -76,12 +76,12 @@ import top.wenmo.arena.ui.common.WenmoTopBar
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WSlider as Slider
+import top.wenmo.arena.ui.common.WSmallTitle as SmallTitle
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 房间页：入口（列表/加入/创建）→ 大厅 → 对局 → 结算，支持深链 code 直达与联机语音 */

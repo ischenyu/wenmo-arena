@@ -14,7 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
+import top.wenmo.arena.ui.common.WCircularProgressIndicator as CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -39,10 +39,10 @@ import top.wenmo.arena.ui.common.WenmoIconBadge
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import top.wenmo.arena.ui.common.WBasicComponent as BasicComponent
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WIconButton as IconButton
+import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 排行榜：前三名领奖台 + 完整榜单，点击玩家进入公开主页 */

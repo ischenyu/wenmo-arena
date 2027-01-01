@@ -52,12 +52,12 @@ import top.wenmo.arena.ui.common.WenmoButton
 import top.wenmo.arena.ui.common.LoadingBox
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WSlider as Slider
+import top.wenmo.arena.ui.common.WSmallTitle as SmallTitle
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 面对面 PK：配置 → 双记分牌轮换答题 → 结算 */

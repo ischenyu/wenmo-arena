@@ -63,21 +63,22 @@ import top.wenmo.arena.ui.common.WenmoHint
 import top.wenmo.arena.ui.common.WenmoIconBadge
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.theme.BackAnimStyle
+import top.wenmo.arena.ui.theme.DesignStyle
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.ThemeMode
 import top.wenmo.arena.ui.theme.ThemePalette
 import top.wenmo.arena.ui.theme.UiSettings
 import top.wenmo.arena.ui.theme.hslColor
 import top.wenmo.arena.ui.theme.previewColor
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WSlider as Slider
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextButton as TextButton
+import top.wenmo.arena.ui.common.WOverlayBottomSheet as OverlayBottomSheet
+import top.wenmo.arena.ui.common.WOverlayDialog as OverlayDialog
+import top.wenmo.arena.ui.common.WArrowPreference as ArrowPreference
+import top.wenmo.arena.ui.common.WRadioButtonPreference as RadioButtonPreference
+import top.wenmo.arena.ui.common.WSwitchPreference as SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 设置页：主题色、深色模式、导航样式与动效偏好 */
@@ -94,6 +95,7 @@ fun SettingsScreen(
     ) { mGranted ->
         if (!mGranted) Toast.makeText(mContext, "未授予通知权限，系统通知不会显示", Toast.LENGTH_SHORT).show()
     }
+    var mShowDesignStyle by remember { mutableStateOf(false) }
     var mShowThemeMode by remember { mutableStateOf(false) }
     var mShowPalette by remember { mutableStateOf(false) }
     var mShowBackAnim by remember { mutableStateOf(false) }
@@ -105,6 +107,27 @@ fun SettingsScreen(
     ) {
         ThemePreviewCard(mSettings)
         WenmoHint("以下设置实时生效，并自动保存到本机")
+
+        SectionHeader("设计体系")
+        WenmoGroup {
+            ArrowPreference(
+                title = "界面风格",
+                summary = mSettings.designStyle.summary,
+                startAction = { RowBadge(Icons.Filled.Smartphone, MiuixTheme.colorScheme.primary) },
+                endActions = { TrailingText(mSettings.designStyle.label) },
+                onClick = { mShowDesignStyle = true }
+            )
+            if (mSettings.designStyle == DesignStyle.MATERIAL_YOU) {
+                SwitchPreference(
+                    title = "Material You 动态取色",
+                    summary = "跟随系统壁纸生成配色（Android 12+），关闭则使用自选主题色",
+                    startAction = { RowBadge(Icons.Filled.ColorLens, mWenmo.info) },
+                    checked = mSettings.isDynamicColor,
+                    onCheckedChange = { mViewModel.setDynamicColor(it) }
+                )
+            }
+        }
+        WenmoHint("不同风格使用各自成套组件：MIUI 仅用 Miuix，Material You 仅用 Material 3，互不混用")
 
         SectionHeader("主题")
         WenmoGroup {
@@ -135,7 +158,7 @@ fun SettingsScreen(
         WenmoGroup {
             SwitchPreference(
                 title = "毛玻璃悬浮底栏",
-                summary = "半透明磨砂胶囊悬浮在内容之上，带高光描边与弹性选中动画",
+                summary = "MIUI 风格下悬浮在内容之上；Material You 固定使用 MD3 药丸导航栏",
                 startAction = { RowBadge(Icons.Filled.Navigation, mWenmo.success) },
                 checked = mSettings.isFloatingNav,
                 onCheckedChange = { mViewModel.setFloatingNav(it) }
@@ -178,6 +201,13 @@ fun SettingsScreen(
                 checked = mSettings.isReduceMotion,
                 onCheckedChange = { mViewModel.setReduceMotion(it) }
             )
+            SwitchPreference(
+                title = "振动反馈",
+                summary = "点击按钮、切换开关、选项作答与答题对错时提供触感振动",
+                startAction = { RowBadge(Icons.Filled.MotionPhotosOn, mWenmo.success) },
+                checked = mSettings.isHapticFeedback,
+                onCheckedChange = { mViewModel.setHapticFeedback(it) }
+            )
         }
 
         SectionHeader("关于")
@@ -201,8 +231,33 @@ fun SettingsScreen(
                 onClick = { mViewModel.reset() }
             )
         }
-        WenmoHint("语文大比拼 · ${mSettings.palette.label} · ${mSettings.backAnimStyle.label}")
+        WenmoHint("语文大比拼 · ${mSettings.designStyle.label} · ${mSettings.palette.label}")
     }
+
+    OverlayDialog(
+        show = mShowDesignStyle,
+        title = "界面风格",
+        summary = "整套组件严格切换为对应设计体系，切换即时生效",
+        onDismissRequest = { mShowDesignStyle = false },
+        content = {
+            Column {
+                DesignStyle.entries.forEach { mStyle ->
+                    RadioButtonPreference(
+                        title = mStyle.label,
+                        summary = mStyle.summary,
+                        selected = mSettings.designStyle == mStyle,
+                        onClick = {
+                            mViewModel.setDesignStyle(mStyle)
+                            mShowDesignStyle = false
+                        }
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(text = "取消", onClick = { mShowDesignStyle = false })
+                }
+            }
+        }
+    )
 
     OverlayDialog(
         show = mShowThemeMode,
@@ -301,7 +356,7 @@ private fun ThemePreviewCard(mSettings: UiSettings) {
                 )
             }
             Text(
-                text = "MIUIX",
+                text = if (mSettings.designStyle == DesignStyle.MATERIAL_YOU) "Material You" else "MIUIX",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = mPrimary,

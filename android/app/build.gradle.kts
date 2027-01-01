@@ -13,8 +13,12 @@ android {
         applicationId = "top.wenmo.arena"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.6.1"
+        versionCode = 8
+        versionName = "0.7.0"
+        ndk {
+            // 只保留 arm64-v8a：剔除 x86_64/AMD64、x86 与 armeabi-v7a/arm32 原生库（WebRTC 库带入），大幅减小包体
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {

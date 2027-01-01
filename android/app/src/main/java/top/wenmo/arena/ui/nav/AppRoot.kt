@@ -45,9 +45,13 @@ import top.wenmo.arena.feature.settings.SettingsScreen
 import top.wenmo.arena.ui.theme.BackAnimStyle
 import top.wenmo.arena.ui.theme.LocalReduceMotion
 import top.wenmo.arena.ui.theme.WenmoMotion
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Scaffold
+import androidx.compose.foundation.layout.PaddingValues
+import top.wenmo.arena.ui.common.WenmoHapticType
+import top.wenmo.arena.ui.common.hapticClick
+import top.wenmo.arena.ui.theme.DesignStyle
+import top.wenmo.arena.ui.theme.LocalDesignStyle
+import androidx.compose.material3.NavigationBarItem as M3NavItem
+import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiuixNavItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 object Routes {
@@ -86,11 +90,13 @@ private fun OpaquePage(mContent: @Composable () -> Unit) {
     }
 }
 
-/** 应用骨架：Miuix Scaffold + 可切换标准/悬浮底栏 + 可配置返回转场 + 房间深链 */
+/** 应用骨架：MIUI 用 Miuix Scaffold + 毛玻璃/Miuix 底栏；Material You 用 M3 Scaffold + M3 NavigationBar */
 @Composable
 fun AppRoot(
     mPendingRoomCode: StateFlow<String?>? = null,
-    mOnRoomCodeConsumed: () -> Unit = {}
+    mOnRoomCodeConsumed: () -> Unit = {},
+    mPendingRoute: StateFlow<String?>? = null,
+    mOnRouteConsumed: () -> Unit = {}
 ) {
     val mNavController = rememberNavController()
     val mDeepRoomCode by (mPendingRoomCode ?: remember { MutableStateFlow<String?>(null) })
@@ -102,49 +108,34 @@ fun AppRoot(
             mOnRoomCodeConsumed()
         }
     }
+    val mDeepRoute by (mPendingRoute ?: remember { MutableStateFlow<String?>(null) })
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(mDeepRoute) {
+        val mTarget = mDeepRoute
+        if (!mTarget.isNullOrBlank()) {
+            val mRoute = when (mTarget) {
+                "practice" -> Routes.PRACTICE
+                "room" -> Routes.ROOM
+                "library" -> Routes.LIBRARY
+                "leaderboard" -> Routes.LEADERBOARD
+                "profile" -> Routes.PROFILE
+                "settings" -> Routes.SETTINGS
+                else -> Routes.HOME
+            }
+            mNavController.navigate(mRoute) { launchSingleTop = true }
+            mOnRouteConsumed()
+        }
+    }
     val mBackStackEntry by mNavController.currentBackStackEntryAsState()
     val mCurrentRoute = mBackStackEntry?.destination?.route
     val mSelectedTab = mTabs.indexOf(mCurrentRoute).let { if (it < 0) 0 else it }
     val mShowBottomBar = mCurrentRoute in mTabRoutes
     val mSettings by ServiceLocator.settings.settings.collectAsStateWithLifecycle()
     val mReduceMotion = LocalReduceMotion.current
+    val mIsMD3 = mSettings.designStyle == DesignStyle.MATERIAL_YOU
+    val mUseFloatingGlass = !mIsMD3 && mSettings.isFloatingNav
 
-    Scaffold(
-        containerColor = MiuixTheme.colorScheme.surface,
-        bottomBar = {
-            if (mShowBottomBar) {
-                AnimatedContent(
-                    targetState = mSettings.isFloatingNav,
-                    transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(280)) { it / 4 })
-                            .togetherWith(fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 5 })
-                    },
-                    label = "navBarStyle"
-                ) { mIsFloating ->
-                    if (mIsFloating) {
-                        GlassBottomBar(
-                            mSelectedIndex = mSelectedTab,
-                            mOnSelect = { mNavController.selectTab(mTabs[it]) }
-                        )
-                    } else {
-                        NavigationBar(
-                            color = MiuixTheme.colorScheme.surfaceContainer,
-                            content = {
-                                wenmoNavItems.forEachIndexed { mIndex, mItem ->
-                                    NavigationBarItem(
-                                        selected = mIndex == mSelectedTab,
-                                        onClick = { mNavController.selectTab(mTabs[mIndex]) },
-                                        icon = mItem.icon,
-                                        label = mItem.label
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    ) { mPadding ->
+    val mContent: @Composable (PaddingValues) -> Unit = { mPadding ->
         NavHost(
             navController = mNavController,
             startDestination = Routes.HOME,
@@ -154,8 +145,8 @@ fun AppRoot(
                     start = mPadding.calculateStartPadding(LayoutDirection.Ltr),
                     top = mPadding.calculateTopPadding(),
                     end = mPadding.calculateEndPadding(LayoutDirection.Ltr),
-                    // 有悬浮底栏时底部不预留内边距，让页面内容从毛玻璃底下透出
-                    bottom = if (mShowBottomBar) 0.dp else mPadding.calculateBottomPadding()
+                    // MIUI 毛玻璃悬浮底栏下不预留底部内边距，让内容从玻璃下透出；其余情况由 Scaffold 高度完整让位
+                    bottom = if (mShowBottomBar && mUseFloatingGlass) 0.dp else mPadding.calculateBottomPadding()
                 ),
             enterTransition = {
                 WenmoMotion.enterTransition(
@@ -215,6 +206,78 @@ fun AppRoot(
                 }
             }
         }
+    }
+
+    if (mIsMD3) {
+        // 纯 Material You：全套 Material 3 骨架与药丸指示器导航栏
+        androidx.compose.material3.Scaffold(
+            containerColor = MiuixTheme.colorScheme.surface,
+            bottomBar = {
+                if (mShowBottomBar) {
+                    androidx.compose.material3.NavigationBar(
+                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        wenmoNavItems.forEachIndexed { mIndex, mItem ->
+                            val mClick = hapticClick(WenmoHapticType.LIGHT) { mNavController.selectTab(mTabs[mIndex]) }
+                            M3NavItem(
+                                selected = mIndex == mSelectedTab,
+                                onClick = mClick,
+                                icon = {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = mItem.icon,
+                                        contentDescription = mItem.label
+                                    )
+                                },
+                                label = { androidx.compose.material3.Text(text = mItem.label) }
+                            )
+                        }
+                    }
+                }
+            },
+            content = mContent
+        )
+    } else {
+        // 纯 MIUI：Miuix Scaffold + 毛玻璃胶囊或 Miuix 标准底栏
+        top.yukonga.miuix.kmp.basic.Scaffold(
+            containerColor = MiuixTheme.colorScheme.surface,
+            bottomBar = {
+                if (mShowBottomBar) {
+                    AnimatedContent(
+                        targetState = mSettings.isFloatingNav,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(280)) { it / 4 })
+                                .togetherWith(fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 5 })
+                        },
+                        label = "navBarStyle"
+                    ) { mIsFloating ->
+                        if (mIsFloating) {
+                            GlassBottomBar(
+                                mSelectedIndex = mSelectedTab,
+                                mOnSelect = { mIndex ->
+                                    mNavController.selectTab(mTabs[mIndex])
+                                }
+                            )
+                        } else {
+                            top.yukonga.miuix.kmp.basic.NavigationBar(
+                                color = MiuixTheme.colorScheme.surfaceContainer,
+                                content = {
+                                    wenmoNavItems.forEachIndexed { mIndex, mItem ->
+                                        val mClick = hapticClick(WenmoHapticType.LIGHT) { mNavController.selectTab(mTabs[mIndex]) }
+                                        MiuixNavItem(
+                                            selected = mIndex == mSelectedTab,
+                                            onClick = mClick,
+                                            icon = mItem.icon,
+                                            label = mItem.label
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            content = mContent
+        )
     }
 }
 

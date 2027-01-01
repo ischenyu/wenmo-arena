@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_stats_name">战绩速览</string>
+    <string name="widget_stats_desc">查看总积分、对局与胜率，一键开始练习或进入联机房间</string>
+    <string name="widget_quick_name">快捷入口</string>
+    <string name="widget_quick_desc">一键进入首页、练习、房间与排行榜</string>
+</resources>

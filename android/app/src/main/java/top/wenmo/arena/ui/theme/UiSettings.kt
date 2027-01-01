@@ -13,6 +13,12 @@ enum class ThemeMode(val label: String) {
     DARK("深色")
 }
 
+/** 界面设计体系：决定整套组件来源，绝不混用 */
+enum class DesignStyle(val label: String, val summary: String) {
+    MIUI("MIUI 风格", "全套 Miuix 组件 · HyperOS 大圆角与毛玻璃"),
+    MATERIAL_YOU("Material You", "全套 Material 3 组件 · 动态取色与药丸导航")
+}
+
 /** 页面返回/转场动画风格 */
 enum class BackAnimStyle(val label: String, val summary: String) {
     MIUIX("MIUIX 默认", "柔和滑入 + 缩放回弹返回"),
@@ -48,7 +54,13 @@ data class UiSettings(
     val backAnimStyle: BackAnimStyle = BackAnimStyle.MIUIX,
     val isReduceMotion: Boolean = false,
     /** 应用在后台时，收到对局/聊天事件是否发系统通知 */
-    val isSystemNotify: Boolean = true
+    val isSystemNotify: Boolean = true,
+    /** 设计体系：MIUI（Miuix）或 Material You（Material 3） */
+    val designStyle: DesignStyle = DesignStyle.MIUI,
+    /** Material You 风格下是否使用系统壁纸动态取色（Android 12+） */
+    val isDynamicColor: Boolean = true,
+    /** 点击、开关、作答等触感振动反馈 */
+    val isHapticFeedback: Boolean = true
 ) {
     val palette: ThemePalette get() = ThemePalette.fromId(paletteId)
     val hue: Float get() = if (palette == ThemePalette.CUSTOM) customHue else palette.hue

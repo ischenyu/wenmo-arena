@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import top.wenmo.arena.ui.theme.BackAnimStyle
+import top.wenmo.arena.ui.theme.DesignStyle
 import top.wenmo.arena.ui.theme.ThemeMode
 import top.wenmo.arena.ui.theme.ThemePalette
 import top.wenmo.arena.ui.theme.UiSettings
@@ -40,6 +41,19 @@ class SettingsRepository(mContext: Context) {
 
     fun setSystemNotify(mValue: Boolean) = update { it.copy(isSystemNotify = mValue) }
 
+    fun setDesignStyle(mValue: DesignStyle) = update {
+        // 切到 Material You 时默认开启系统动态取色；切回 MIUI 不动主题色设置
+        if (mValue == DesignStyle.MATERIAL_YOU && it.designStyle != DesignStyle.MATERIAL_YOU) {
+            it.copy(designStyle = mValue, isDynamicColor = true)
+        } else {
+            it.copy(designStyle = mValue)
+        }
+    }
+
+    fun setDynamicColor(mValue: Boolean) = update { it.copy(isDynamicColor = mValue) }
+
+    fun setHapticFeedback(mValue: Boolean) = update { it.copy(isHapticFeedback = mValue) }
+
     fun reset() {
         mPrefs.edit().clear().apply()
         mState.value = UiSettings()
@@ -62,7 +76,11 @@ class SettingsRepository(mContext: Context) {
         backAnimStyle = runCatching { BackAnimStyle.valueOf(mPrefs.getString(KEY_BACK_ANIM, null) ?: "") }
             .getOrDefault(BackAnimStyle.MIUIX),
         isReduceMotion = mPrefs.getBoolean(KEY_REDUCE_MOTION, false),
-        isSystemNotify = mPrefs.getBoolean(KEY_SYSTEM_NOTIFY, true)
+        isSystemNotify = mPrefs.getBoolean(KEY_SYSTEM_NOTIFY, true),
+        designStyle = runCatching { DesignStyle.valueOf(mPrefs.getString(KEY_DESIGN_STYLE, null) ?: "") }
+            .getOrDefault(DesignStyle.MIUI),
+        isDynamicColor = mPrefs.getBoolean(KEY_DYNAMIC_COLOR, true),
+        isHapticFeedback = mPrefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
     )
 
     private fun save(mValue: UiSettings) {
@@ -76,6 +94,9 @@ class SettingsRepository(mContext: Context) {
             .putString(KEY_BACK_ANIM, mValue.backAnimStyle.name)
             .putBoolean(KEY_REDUCE_MOTION, mValue.isReduceMotion)
             .putBoolean(KEY_SYSTEM_NOTIFY, mValue.isSystemNotify)
+            .putString(KEY_DESIGN_STYLE, mValue.designStyle.name)
+            .putBoolean(KEY_DYNAMIC_COLOR, mValue.isDynamicColor)
+            .putBoolean(KEY_HAPTIC_FEEDBACK, mValue.isHapticFeedback)
             .apply()
     }
 
@@ -90,5 +111,8 @@ class SettingsRepository(mContext: Context) {
         const val KEY_BACK_ANIM = "back_anim"
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_SYSTEM_NOTIFY = "system_notify"
+        const val KEY_DESIGN_STYLE = "design_style"
+        const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
     }
 }

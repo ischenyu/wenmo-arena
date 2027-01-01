@@ -142,7 +142,7 @@ object AccountSession {
         val mMember = mUser.isGuest != true && !mUser.username.isNullOrBlank()
         mIsLoggedIn.value = mMember
         SessionCache.update(mUser.id, mMember)
-    }
+        runCatching { top.wenmo.arena.widget.WidgetUpdater.pushUser(ServiceLocator.appContext, mUser) }    }
 
     /** 登录成功：写入 Token → 用新身份重建实时连接 → 拉取资料广播到全站 */
     private suspend fun completeLogin(mToken: String?) {

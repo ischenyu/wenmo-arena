@@ -9,21 +9,29 @@ import androidx.activity.enableEdgeToEdge
 import kotlinx.coroutines.flow.MutableStateFlow
 import top.wenmo.arena.ui.nav.AppRoot
 import top.wenmo.arena.ui.theme.WenmoAppTheme
+import top.wenmo.arena.widget.WidgetTexts
+import top.wenmo.arena.widget.WidgetUpdater
 
 class MainActivity : ComponentActivity() {
 
     /** 深链解析出的房间号：分享链接 https://game.alistnas.top/room/{code} 打开时自动进房 */
     private val mPendingRoomCode = MutableStateFlow<String?>(null)
 
+    /** 桌面小组件或外部请求的目标页路由（practice / room / library / leaderboard / profile） */
+    private val mPendingRoute = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        mPendingRoomCode.value = parseRoomCode(intent)
+        handleIntent(intent)
+        runCatching { WidgetUpdater.refreshAll(this) }
         setContent {
             WenmoAppTheme {
                 AppRoot(
                     mPendingRoomCode = mPendingRoomCode,
-                    mOnRoomCodeConsumed = { mPendingRoomCode.value = null }
+                    mOnRoomCodeConsumed = { mPendingRoomCode.value = null },
+                    mPendingRoute = mPendingRoute,
+                    mOnRouteConsumed = { mPendingRoute.value = null }
                 )
             }
         }
@@ -32,7 +40,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        parseRoomCode(intent)?.let { mPendingRoomCode.value = it }
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(mIntent: Intent?) {
+        if (mIntent == null) return
+        parseRoomCode(mIntent)?.let { mPendingRoomCode.value = it }
+        WidgetTexts.normalizeRoute(mIntent.getStringExtra(WidgetTexts.EXTRA_ROUTE))?.let {
+            mPendingRoute.value = it
+        }
     }
 
     private fun parseRoomCode(mIntent: Intent?): String? {

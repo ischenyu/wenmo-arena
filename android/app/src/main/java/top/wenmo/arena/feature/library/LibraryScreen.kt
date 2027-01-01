@@ -21,8 +21,8 @@ import top.wenmo.arena.ui.common.WenmoDivider
 import top.wenmo.arena.ui.common.WenmoGroup
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 题库：作品搜索与列表 */

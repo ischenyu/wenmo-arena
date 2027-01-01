@@ -72,6 +72,9 @@ fun GlassBottomBar(
     mModifier: Modifier = Modifier,
     mItems: List<GlassNavItem> = wenmoNavItems
 ) {
+    val mHapticView = androidx.compose.ui.platform.LocalView.current
+    val mHapticOn = top.wenmo.arena.ui.theme.LocalHapticEnabled.current
+
     val mWenmo = LocalWenmoColors.current
     val mIsDark = mWenmo.isDark
     val mPrimary = MiuixTheme.colorScheme.primary
@@ -153,7 +156,12 @@ fun GlassBottomBar(
                         mSelected = mIndex == mSelectedIndex,
                         mPrimary = mPrimary,
                         mIsDark = mIsDark,
-                        mOnClick = { mOnSelect(mIndex) },
+                        mOnClick = {
+                            top.wenmo.arena.ui.common.performViewHaptic(
+                                mHapticView, top.wenmo.arena.ui.common.WenmoHapticType.LIGHT, mHapticOn
+                            )
+                            mOnSelect(mIndex)
+                        },
                         mModifier = Modifier.weight(1f)
                     )
                 }

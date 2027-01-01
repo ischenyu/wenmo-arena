@@ -37,10 +37,10 @@ import top.wenmo.arena.ui.common.WenmoHint
 import top.wenmo.arena.ui.common.WenmoPage
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextButton as TextButton
+import top.wenmo.arena.ui.common.WTextField as TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 登录页：账号密码登录 + 访客模式入口 */

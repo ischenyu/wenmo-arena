@@ -2,13 +2,23 @@
 
 Kotlin + Jetpack Compose + [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN) 原生 Android 客户端，对接 [wenmo-arena](https://github.com/ischenyu/wenmo-arena) 服务端（默认部署地址 https://game.alistnas.top）。
 
-## 当前状态：v0.6.1（修复关于页崩溃与长选项排版，含 76 个单元测试与签名 APK）
+## 当前状态：v0.7.0（MIUI / Material You 双设计体系 + 振动反馈 + 桌面小组件 + arm64 单架构瘦身，含 83 个单元测试）
 
 - 构建链：AGP 9.5.3 + Gradle 9.6.0 + Kotlin 2.4.21 + compileSdk 37.1（Miuix 0.9.4 依赖链要求）
 - 依赖注入：**ServiceLocator 轻量 DI**（Hilt 与 AGP 9 内置 Kotlin 存在兼容问题，已弃用；引入复杂模块时可再评估）
-- 单元测试：76 个用例全部通过（`./gradlew testDevDebugUnitTest`）
+- 单元测试：83 个用例全部通过（`./gradlew testDevDebugUnitTest`）
 - 已产出签名 release APK（V2 签名，密钥库见下文）
 - UI 设计令牌与组件库见 `/workspace/语文大比拼-UI设计方案.md`
+
+### v0.7.0 新增与优化
+
+- **MIUI / Material You 双设计体系**：设置 → 设计体系 → 界面风格可选「MIUI 风格」或「Material You」。通过 `WenmoDesign` 适配层严格分支：MIUI 只使用 Miuix 组件，Material You 只使用 Material 3 组件（`Button`、`Card`、`OutlinedTextField`、`Switch`、`Checkbox`、`Slider`、`FilterChip`、`LargeTopAppBar`、`NavigationBar`、`ModalBottomSheet` 等），不混用。Material You 支持系统壁纸动态取色（Android 12+，可关闭改用自选主题色），MD3 色板同步映射给扩展色令牌，避免颜色不一致；底栏在 Material You 下为 MD3 药丸导航栏，MIUI 下为毛玻璃胶囊或 Miuix 底栏。
+- **振动反馈**：新增 `WenmoHaptics` 与「设置 → 动效 → 振动反馈」开关。按钮点击、开关切换、底栏切换、选项点选、答题正确/揭晓均有对应 `HapticFeedbackConstants` 触感，Android 11+ 使用 CONFIRM/REJECT 精细反馈。
+- **桌面小组件**：新增两个 AppWidget（RemoteViews 实现，无额外三方库）：
+  - 「战绩速览」（4×2，可缩放）：头像首字、昵称、总积分、对局数、胜率，内置「开始练习」「联机房间」按钮，点卡片进「我的」；账号资料每次拉取成功自动同步刷新小组件。
+  - 「快捷入口」（4×1）：一键跳转首页、练习、房间、排行榜，通过 `MainActivity` 的 `wenmo_widget_route` 参数交 `AppRoot` 路由跳转。
+- **APK 架构瘦身**：`defaultConfig.ndk.abiFilters` 只保留 `arm64-v8a`，剔除 WebRTC 带入的 `x86_64`（AMD64）、`x86` 与 `armeabi-v7a`（arm32）原生库，安装包由约 45 MB 降至约 15 MB。
+- **登录按钮修正**：「我的」页大「登录 / 注册」改为主色按钮，不再误触访客资料编辑弹窗；点击先弹确认弹窗（取消 / 前往登录），确认后直接跳转登录页；头像右下角「登」角标同样走该流程。
 
 ### v0.6.1 修复
 
@@ -119,6 +129,9 @@ release 签名密钥库：`keystore/wenmo-release.jks`（alias `wenmo`，store/k
 | `OAuthErrorsTest` | OAuth 错误码中文提示映射 |
 | `RoomShareTest` | 房间邀请链接与分享文案 |
 | `UpdateModelsTest` | 版本号比较、Release 解析、代理候选顺序、文件名与大小格式化 |
+| `WenmoHapticsTest` | 触感常量映射与 Android 11 以下回退 |
+| `DesignStyleTest` | 默认设计体系、双体系标签与持久化枚举 |
+| `WidgetTextsTest` | 小组件胜率/文案格式化与路由白名单 |
 
 ## 服务端对接
 

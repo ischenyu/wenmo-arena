@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,7 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import top.wenmo.arena.ui.common.WDialog as Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -70,10 +72,12 @@ import top.wenmo.arena.ui.common.backgroundUrl
 import top.wenmo.arena.ui.common.readPickedImage
 import top.wenmo.arena.ui.nav.Routes
 import top.wenmo.arena.ui.theme.LocalWenmoColors
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WCardDefaults as CardDefaults
+import top.wenmo.arena.ui.common.WText as Text
+import top.wenmo.arena.ui.common.WTextField as TextField
+import top.wenmo.arena.ui.common.WOverlayDialog
+import top.wenmo.arena.ui.common.WTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 我的主页：头像/背景/昵称编辑、战绩统计、成就、最近对局与账号入口 */
@@ -127,11 +131,14 @@ fun ProfileScreen(
         if (mIsLoggedIn) mProfileViewModel.refreshHistory()
     }
 
+    var mShowLoginConfirm by remember { mutableStateOf(false) }
+
     WenmoPage(mTitle = "我的", mSubtitle = if (mIsLoggedIn) "个人主页" else "访客模式") {
         ProfileHeroCard(
             mUser = mUser,
             mIsLoggedIn = mIsLoggedIn,
             mOnEdit = { mShowEdit = true },
+            mOnLogin = { mShowLoginConfirm = true },
             mOnPublic = {
                 mUser?.id?.let { mNavController.navigate(Routes.user(it)) }
             }
@@ -204,7 +211,7 @@ fun ProfileScreen(
                     mSummary = "登录后可上传头像、战绩计入排行榜",
                     mIcon = Icons.Filled.PersonAdd,
                     mTint = mWenmo.success,
-                    mOnClick = { mNavController.navigate(Routes.LOGIN) }
+                    mOnClick = { mShowLoginConfirm = true }
                 )
             }
         }
@@ -245,6 +252,31 @@ fun ProfileScreen(
         WenmoHint("语文大比拼 Android v${BuildConfig.VERSION_NAME}")
     }
 
+    // 大「登录 / 注册」按钮：先弹窗确认，确认后直接跳转登录页
+    WOverlayDialog(
+        show = mShowLoginConfirm,
+        title = "登录 / 注册",
+        summary = "登录正式账号后可以上传头像、同步战绩与排行榜。是否前往登录页面？",
+        onDismissRequest = { mShowLoginConfirm = false },
+        content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WTextButton(text = "取消", onClick = { mShowLoginConfirm = false })
+                Spacer(Modifier.width(8.dp))
+                WTextButton(
+                    text = "前往登录",
+                    onClick = {
+                        mShowLoginConfirm = false
+                        mNavController.navigate(Routes.LOGIN)
+                    }
+                )
+            }
+        }
+    )
+
     if (mShowEdit && mUser != null) {
         ProfileEditDialog(
             mUser = mUser,
@@ -263,6 +295,7 @@ fun ProfileScreen(
 @Composable
 private fun ProfileHeroCard(
     mUser: UserDto?,
+    mOnLogin: () -> Unit,
     mIsLoggedIn: Boolean,
     mOnEdit: () -> Unit,
     mOnPublic: () -> Unit
@@ -319,7 +352,7 @@ private fun ProfileHeroCard(
                             .align(Alignment.BottomEnd)
                             .size(26.dp)
                             .background(MiuixTheme.colorScheme.primary, CircleShape)
-                            .clickable { mOnEdit() },
+                            .clickable { if (mIsLoggedIn) mOnEdit() else mOnLogin() },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -382,7 +415,7 @@ private fun ProfileHeroCard(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WenmoButton(
                     mText = if (mIsLoggedIn) "编辑主页" else "登录 / 注册",
-                    mOnClick = mOnEdit,
+                    mOnClick = if (mIsLoggedIn) mOnEdit else mOnLogin,
                     mModifier = Modifier.weight(1f)
                 )
                 if (mIsLoggedIn) {

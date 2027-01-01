@@ -19,6 +19,30 @@
         android:networkSecurityConfig="@xml/network_security"
         android:theme="@style/Theme.WenmoArena">
 
+        <receiver
+            android:name=".widget.WenmoStatsWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_stats_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wenmo_stats" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WenmoQuickWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_quick_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wenmo_quick" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

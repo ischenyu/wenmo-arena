@@ -30,10 +30,10 @@ import top.wenmo.arena.ui.common.WenmoBadge
 import top.wenmo.arena.ui.common.WenmoButton
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
+import top.wenmo.arena.ui.common.WCard as Card
+import top.wenmo.arena.ui.common.WCardDefaults as CardDefaults
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**

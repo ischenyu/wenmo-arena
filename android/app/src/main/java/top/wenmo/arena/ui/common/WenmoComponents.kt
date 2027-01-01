@@ -40,7 +40,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import top.wenmo.arena.ui.theme.DesignStyle
+import top.wenmo.arena.ui.theme.LocalDesignStyle
+import top.wenmo.arena.ui.theme.LocalHapticEnabled
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -59,17 +62,13 @@ import top.wenmo.arena.ui.theme.LocalReduceMotion
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
 import top.wenmo.arena.ui.theme.WenmoMotion
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import top.wenmo.arena.ui.common.WIcon as Icon
+import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 页面骨架：Miuix 大标题顶栏 + 统一留白滚动内容 */
+/** 页面骨架：按设计体系渲染 Miuix 大标题顶栏或 Material 3 顶栏 + 统一留白滚动内容 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WenmoPage(
     mTitle: String,
@@ -79,31 +78,66 @@ fun WenmoPage(
     mActions: @Composable RowScope.() -> Unit = {},
     mContent: @Composable ColumnScope.() -> Unit
 ) {
-    val mWenmo = LocalWenmoColors.current
+    val mIsMD3 = LocalDesignStyle.current == DesignStyle.MATERIAL_YOU
     // 根容器必须是不透明 surface：转场时新旧页面同时存在，透明底会让上一页内容从卡片间隙透出
     Column(
         Modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface)
     ) {
-        TopAppBar(
-            title = mTitle,
-            largeTitle = mTitle,
-            subtitle = mSubtitle,
-            color = MiuixTheme.colorScheme.surface,
-            navigationIcon = {
-                if (mOnBack != null) {
-                    IconButton(onClick = mOnBack, modifier = Modifier.padding(start = 4.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = MiuixTheme.colorScheme.onSurface
-                        )
+        if (mIsMD3) {
+            androidx.compose.material3.LargeTopAppBar(
+                title = {
+                    Column {
+                        androidx.compose.material3.Text(text = mTitle)
+                        if (mSubtitle.isNotEmpty()) {
+                            androidx.compose.material3.Text(
+                                text = mSubtitle,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                }
-            },
-            actions = mActions
-        )
+                },
+                navigationIcon = {
+                    if (mOnBack != null) {
+                        val mBack = hapticClick(WenmoHapticType.LIGHT, mOnBack)
+                        androidx.compose.material3.IconButton(onClick = mBack) {
+                            androidx.compose.material3.Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                },
+                actions = mActions,
+                colors = androidx.compose.material3.TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MiuixTheme.colorScheme.surface,
+                    scrolledContainerColor = MiuixTheme.colorScheme.surface
+                )
+            )
+        } else {
+            top.yukonga.miuix.kmp.basic.TopAppBar(
+                title = mTitle,
+                largeTitle = mTitle,
+                subtitle = mSubtitle,
+                color = MiuixTheme.colorScheme.surface,
+                navigationIcon = {
+                    if (mOnBack != null) {
+                        val mBack = hapticClick(WenmoHapticType.LIGHT, mOnBack)
+                        top.yukonga.miuix.kmp.basic.IconButton(onClick = mBack, modifier = Modifier.padding(start = 4.dp)) {
+                            top.yukonga.miuix.kmp.basic.Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                },
+                actions = mActions
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,8 +149,8 @@ fun WenmoPage(
         ) {
             mContent()
             if (mScrollable) {
-                // 悬浮毛玻璃底栏会盖住页面底部，留出足够空间保证最后一项可完整滚动出来
-                Spacer(Modifier.height(112.dp))
+                // MIUI 毛玻璃悬浮底栏悬浮在内容之上，需要更大底部留白；MD3 底栏已由 Scaffold 预留高度
+                Spacer(Modifier.height(if (mIsMD3) 32.dp else 112.dp))
             }
         }
     }
@@ -161,11 +195,11 @@ fun WenmoGroup(
     mModifier: Modifier = Modifier,
     mContent: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    WCard(
         modifier = mModifier.fillMaxWidth(),
-        cornerRadius = WenmoDimens.cardRadius.dp,
+        cornerRadius = if (LocalDesignStyle.current == DesignStyle.MATERIAL_YOU) 24.dp else WenmoDimens.cardRadius.dp,
         insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer)
+        colors = WCardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer)
     ) {
         Column(Modifier.fillMaxWidth(), content = mContent)
     }
@@ -230,7 +264,7 @@ fun WenmoArrowRow(
     mOnClick: (() -> Unit)? = null
 ) {
     val mWenmo = LocalWenmoColors.current
-    BasicComponent(
+    WBasicComponent(
         title = mTitle,
         summary = mSummary,
         startAction = if (mIcon != null) {
@@ -272,7 +306,7 @@ fun WenmoStatRow(
     mTint: Color
 ) {
     val mWenmo = LocalWenmoColors.current
-    BasicComponent(
+    WBasicComponent(
         title = mTitle,
         startAction = { WenmoIconBadge(mIcon, mTint, Modifier.padding(end = 12.dp)) },
         endActions = {
@@ -299,7 +333,8 @@ fun WenmoDivider(mModifier: Modifier = Modifier) {
     )
 }
 
-/** 筛选/选项 Chip：选中主色填充，未选中次级底，带颜色过渡动画 */
+/** 筛选/选项 Chip：MIUI 胶囊 Chip / Material You FilterChip */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagChip(
     mText: String,
@@ -310,6 +345,20 @@ fun TagChip(
 ) {
     val mWenmo = LocalWenmoColors.current
     val mReduce = LocalReduceMotion.current
+    val mClick = hapticClick(WenmoHapticType.LIGHT, mOnClick)
+    if (LocalDesignStyle.current == DesignStyle.MATERIAL_YOU) {
+        androidx.compose.material3.FilterChip(
+            selected = mSelected,
+            onClick = mClick,
+            enabled = mEnabled,
+            label = {
+                androidx.compose.material3.Text(text = mText, fontSize = 14.sp)
+            },
+            shape = CircleShape,
+            modifier = mModifier
+        )
+        return
+    }
     val mBg by animateColorAsState(
         targetValue = if (mSelected) MiuixTheme.colorScheme.primary else mWenmo.surfaceVariant,
         animationSpec = tween(if (mReduce) 0 else WenmoMotion.DURATION_FAST),
@@ -324,7 +373,7 @@ fun TagChip(
         mModifier
             .clip(RoundedCornerShape(WenmoDimens.chipRadius.dp))
             .background(mBg)
-            .clickable(enabled = mEnabled) { mOnClick() }
+            .clickable(enabled = mEnabled) { mClick() }
             .padding(horizontal = WenmoDimens.lg.dp, vertical = 9.dp)
     ) {
         Text(
@@ -418,7 +467,7 @@ fun OptionItem(
             OptionState.CORRECT -> mWenmo.success.copy(alpha = 0.12f)
             OptionState.WRONG -> mWenmo.danger.copy(alpha = 0.12f)
             OptionState.DIMMED -> mWenmo.surfaceVariant.copy(alpha = 0.5f)
-            OptionState.SELECTED -> mWenmo.card
+            OptionState.SELECTED -> if (LocalDesignStyle.current == DesignStyle.MATERIAL_YOU) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else mWenmo.card
             else -> mCardBg
         },
         animationSpec = mSpec, label = "optionBg"
@@ -444,6 +493,16 @@ fun OptionItem(
     val mHasBorder = mState != OptionState.NORMAL && mState != OptionState.DIMMED
     val mShape = RoundedCornerShape(16.dp)
     val mLetter = ('A' + mIndex).toString()
+    val mClick = hapticClick(WenmoHapticType.LIGHT, mOnClick)
+    val mHapticView = androidx.compose.ui.platform.LocalView.current
+    val mHapticEnabled = LocalHapticEnabled.current
+    androidx.compose.runtime.LaunchedEffect(mState) {
+        when (mState) {
+            OptionState.CORRECT -> performViewHaptic(mHapticView, WenmoHapticType.SUCCESS, mHapticEnabled)
+            OptionState.WRONG -> performViewHaptic(mHapticView, WenmoHapticType.ERROR, mHapticEnabled)
+            else -> Unit
+        }
+    }
     Row(
         modifier = mModifier
             .fillMaxWidth()
@@ -452,7 +511,7 @@ fun OptionItem(
             .clip(mShape)
             .background(mBg)
             .then(if (mHasBorder) Modifier.border(BorderStroke(2.dp, mBorderColor), mShape) else Modifier)
-            .clickable(enabled = mEnabled) { mOnClick() }
+            .clickable(enabled = mEnabled) { mClick() }
             .padding(horizontal = WenmoDimens.lg.dp, vertical = WenmoDimens.md.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -484,29 +543,27 @@ fun OptionItem(
     }
 }
 
-/** 主按钮：文字 + 可选 loading */
+/** 主按钮：MIUI Miuix Button / Material You Button，严格按体系二选一 */
 @Composable
 fun WenmoButton(
     mText: String,
     mOnClick: () -> Unit,
     mModifier: Modifier = Modifier,
     mEnabled: Boolean = true,
-    mLoading: Boolean = false
+    mLoading: Boolean = false,
+    mPrimary: Boolean = true
 ) {
-    Button(
+    WButton(
         onClick = mOnClick,
-        modifier = mModifier.height(WenmoDimens.minTouch.dp),
-        enabled = mEnabled && !mLoading
+        modifier = mModifier.heightIn(min = WenmoDimens.minTouch.dp),
+        enabled = mEnabled && !mLoading,
+        mPrimary = mPrimary
     ) {
         if (mLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = MiuixTheme.colorScheme.onPrimary
-            )
+            WCircularProgressIndicator(modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(WenmoDimens.sm.dp))
         }
-        Text(text = mText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = mText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -528,10 +585,10 @@ fun EmptyState(mText: String, mModifier: Modifier = Modifier) {
 @Composable
 fun ErrorCard(mText: String, mOnRetry: (() -> Unit)? = null) {
     val mWenmo = LocalWenmoColors.current
-    Card(
+    WCard(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = WenmoDimens.cardRadius.dp,
-        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer)
+        cornerRadius = if (LocalDesignStyle.current == DesignStyle.MATERIAL_YOU) 24.dp else WenmoDimens.cardRadius.dp,
+        colors = WCardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(WenmoDimens.lg.dp),
@@ -559,7 +616,7 @@ fun LoadingBox(mText: String = "加载中…") {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WenmoDimens.md.dp)
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp), color = MiuixTheme.colorScheme.primary)
+        WCircularProgressIndicator(modifier = Modifier.size(32.dp), color = MiuixTheme.colorScheme.primary)
         Text(text = mText, fontSize = 13.sp, color = mWenmo.onSurfaceVariant)
     }
 }
