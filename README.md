@@ -10,6 +10,16 @@
 
 ![大厅](docs/screenshots/home.jpg)
 
+## Android 客户端
+
+仓库 [`android/`](android/) 目录是原生 Android 客户端（Kotlin + Jetpack Compose + Miuix），与网页端账号、房间、排行榜、语音互通：
+
+- **下载安装**：在 [Releases](https://github.com/ischenyu/wenmo-arena/releases) 下载最新 `wenmo-arena-android-*.apk`（Android 8.0+），App 内「设置 → 关于与检查更新」可自动检查更新并从 GitHub 或国内代理下载。
+- **已实现功能**：账号密码 / 天空岛通行证 OAuth / 访客登录、首页、七科题库、单人练习、双栏面对面、房间联机全流程、排行榜、我的主页与公开主页（头像/背景/成就/历史）、联机语音（服务器 PCM 中转）、分享房间与深链进房、系统通知、毛玻璃悬浮底栏与完整外观设置。
+- **自动打包**：推送 `android/**` 相关提交到 `main` 或推送 `android-v*` 标签时，[Android CI](.github/workflows/android-build.yml) 会自动运行单元测试、构建签名 Release APK、上传构建产物，并按 `versionName` 自动创建/更新 `android-vX.Y.Z` Release 与安装包。
+- **源码与构建说明**：见 [android/README.md](android/README.md)。本地构建：`cd android && ./gradlew testDevDebugUnitTest assembleProdRelease`。
+
+
 ## 目录
 
 - [项目亮点](#项目亮点)

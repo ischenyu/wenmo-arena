@@ -1,0 +1,15 @@
+# Gradle / Android 构建产物
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+local.properties
+*.iml
+.idea/
+.cxx/
+*.apk
+*.ap_
+*.dex
+*.class
+.DS_Store

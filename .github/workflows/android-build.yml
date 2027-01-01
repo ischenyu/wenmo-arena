@@ -1,0 +1,120 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+    tags:
+      - 'android-v*'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 测试并构建 Release APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 接受 Android SDK 许可
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: 赋予 gradlew 执行权限
+        run: chmod +x ./gradlew
+
+      - name: 运行单元测试
+        run: ./gradlew testDevDebugUnitTest --no-daemon --stacktrace
+
+      - name: 构建签名 Release APK
+        run: ./gradlew assembleProdRelease --no-daemon --stacktrace
+
+      - name: 读取版本号
+        id: version
+        run: |
+          NAME=$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)"/\1/')
+          CODE=$(grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          if [ -z "$NAME" ] || [ -z "$CODE" ]; then
+            echo "无法从 app/build.gradle.kts 读取版本号"
+            exit 1
+          fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Android v$NAME (build $CODE)"
+
+      - name: 整理安装包
+        run: |
+          cp app/build/outputs/apk/prod/release/app-prod-release.apk "wenmo-arena-android-${{ steps.version.outputs.name }}.apk"
+          ls -lh "wenmo-arena-android-${{ steps.version.outputs.name }}.apk"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: wenmo-arena-android-${{ steps.version.outputs.name }}
+          path: android/wenmo-arena-android-${{ steps.version.outputs.name }}.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 发布 GitHub Release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/android-v'))
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -e
+          TAG="android-v${VERSION_NAME}"
+          FILE="wenmo-arena-android-${VERSION_NAME}.apk"
+          CHANGES=$(git log -8 --pretty='- %s' || true)
+          NOTES=$(cat <<EOF
+          ## 更新内容
+
+          ${CHANGES}
+
+          ## 版本信息
+
+          - 版本号：v${VERSION_NAME}（build ${VERSION_CODE}）
+          - 提交：${GITHUB_SHA::7}
+          - 最小系统：Android 8.0（API 26）
+
+          ## 安装方式
+
+          下载下方 APK 直接安装即可，覆盖安装会保留账号与设置；App 内「设置 → 关于与检查更新」也可一键检查并下载新版本。
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+            gh release edit "$TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$FILE" --title "Android v${VERSION_NAME}" --notes "$NOTES" --latest
+          fi

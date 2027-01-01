@@ -40,3 +40,11 @@ data/*.xdb
 # Python
 __pycache__/
 *.pyc
+
+# Android 客户端
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
