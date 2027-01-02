@@ -2,13 +2,20 @@
 
 Kotlin + Jetpack Compose + [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN) 原生 Android 客户端，对接 [wenmo-arena](https://github.com/ischenyu/wenmo-arena) 服务端（默认部署地址 https://game.alistnas.top）。
 
-## 当前状态：v0.7.0（MIUI / Material You 双设计体系 + 振动反馈 + 桌面小组件 + arm64 单架构瘦身，含 83 个单元测试）
+## 当前状态：v0.8.0（修复桌面小组件加载 + 液态玻璃底栏 + WebRTC P2P 语音直连，含 86 个单元测试）
 
 - 构建链：AGP 9.5.3 + Gradle 9.6.0 + Kotlin 2.4.21 + compileSdk 37.1（Miuix 0.9.4 依赖链要求）
 - 依赖注入：**ServiceLocator 轻量 DI**（Hilt 与 AGP 9 内置 Kotlin 存在兼容问题，已弃用；引入复杂模块时可再评估）
-- 单元测试：83 个用例全部通过（`./gradlew testDevDebugUnitTest`）
+- 单元测试：86 个用例全部通过（`./gradlew testDevDebugUnitTest`）
 - 已产出签名 release APK（V2 签名，密钥库见下文）
 - UI 设计令牌与组件库见 `/workspace/语文大比拼-UI设计方案.md`
+
+### v0.8.0 新增与优化
+
+- **修复桌面小组件加载失败**：「战绩速览」布局里使用了 `<Space>` 作为间距占位。Android 官方 RemoteViews 白名单只支持 LinearLayout/FrameLayout/RelativeLayout/GridLayout/TextView/ImageView/Button/ProgressBar 等，`Space`（以及 `View`）不在白名单内，桌面（ColorOS 等）inflate 直接失败并提示「载入桌面小组件时出现问题」，且应用进程日志无任何报错。现改为给按钮设置 `layout_marginStart` 间距、移除 `Space`；Android 12+ 另加 `previewLayout` 让小组件选择器显示真实预览。
+- **底栏毛玻璃升级为液态玻璃**：引入 [Kyant0 Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)（`io.github.kyant0:backdrop:2.0.1`，已于 Maven Central 发布）的 AGSL 着色器实现：页面内容通过 `Modifier.layerBackdrop` 录制，底栏用 `drawBackdrop` 做真实折射（`lens`）、背景模糊（`blur`）、增艳（`vibrancy`）与边缘高光（`Highlight`）+ 阴影；选中项是一枚带色散（`chromaticAberration`）的滑动液态胶囊，切换时弹簧跟随并带图标缩放回弹。Android 13+ 且未开启减弱动效时启用；更低版本或减弱动效时自动回退原有毛玻璃胶囊。Material You 风格仍固定使用 MD3 药丸导航栏，不混用。设置项更名为「液态玻璃悬浮底栏」。
+- **P2P 语音直连（WebRTC）**：新增 `WebRtcP2p`，按 docs/VOICE.md 与 Web 端 `stores/voice.ts` 协议实现：开始语音默认先建 WebRTC P2P（`voice_mode=p2p`，userId 较小方发起 offer，避免 glare），SDP/ICE 通过现有 WebSocket `voice_signal{target,data:{kind,sdp|candidate}}` 转发；ICE 服务器取自 `GET /api/auth/voice-ice`（失败回退公共 STUN）；使用 `JavaAudioDeviceModule` 带硬件回声消除与降噪、静音走 `AudioTrack.setEnabled`；远端音量通过 `getStats` 的 `inbound-rtp.audioLevel` 驱动说话高亮。**9 秒未全部连通、连接失败或断线超过 2.5 秒自动降级服务器 PCM 中转**并提示原因；面板显示「P2P 直连 x/y / 正在建立 P2P / 服务器中转」与「切到中转 / 重试 P2P」按钮；只听模式（无麦克风权限或未授权）直接走中转以便收听。
+- **依赖仓库**：`backdrop:2.0.1` 要求 compileSdk ≥ 37，与工程一致；R8 已补充 `com.kyant.backdrop` / `com.kyant.shapes` 保留规则。
 
 ### v0.7.0 新增与优化
 
@@ -132,6 +139,7 @@ release 签名密钥库：`keystore/wenmo-release.jks`（alias `wenmo`，store/k
 | `WenmoHapticsTest` | 触感常量映射与 Android 11 以下回退 |
 | `DesignStyleTest` | 默认设计体系、双体系标签与持久化枚举 |
 | `WidgetTextsTest` | 小组件胜率/文案格式化与路由白名单 |
+| `VoiceP2pStateTest` | 语音默认 P2P 模式、模式/状态常量与降级提示字段 |
 
 ## 服务端对接
 
@@ -160,4 +168,5 @@ app/src/main/java/top/wenmo/arena/
 - M4.5 ✅ 我的主页 / 公开主页 / 全站头像 / 注册（v0.4.0）
 - M4.8 ✅ 应用图标 / 分享房间 / 系统通知 / 柔和转场 / OAuth 登录（v0.5.0）
 - M4.9 ✅ 登录态同步 / 毛玻璃底栏 / 关于页 / 应用内更新 / CI 自动发布（v0.6.0）
+- M4.95 ✅ 双设计体系 / 振动反馈 / 小组件加载修复 / 液态玻璃底栏 / WebRTC P2P 语音（v0.8.0）
 - M5 管理端 + 邮箱验证/找回密码 + 音乐音效 + 打磨发布

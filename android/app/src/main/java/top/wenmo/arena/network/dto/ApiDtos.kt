@@ -229,6 +229,21 @@ data class HistoryEntryDto(
 @Serializable
 data class HistoryDto(val items: List<HistoryEntryDto> = emptyList())
 
+/** GET /api/auth/voice-ice 返回的单个 ICE 服务器（urls 兼容数组形式） */
+@Serializable
+data class IceServerDto(
+    val urls: List<String> = emptyList(),
+    val username: String? = null,
+    val credential: String? = null
+)
+
+/** GET /api/auth/voice-ice 语音 ICE 配置 */
+@Serializable
+data class VoiceIceDto(
+    val iceServers: List<IceServerDto> = emptyList(),
+    val relayFallback: Boolean = true
+)
+
 /** 错误响应统一为 {"error": "..."} */
 @Serializable
 data class ErrorDto(val error: String? = null)

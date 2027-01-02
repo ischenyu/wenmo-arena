@@ -51,6 +51,9 @@ import top.wenmo.arena.ui.common.hapticClick
 import top.wenmo.arena.ui.theme.DesignStyle
 import top.wenmo.arena.ui.theme.LocalDesignStyle
 import androidx.compose.material3.NavigationBarItem as M3NavItem
+import android.os.Build
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.NavigationBarItem as MiuixNavItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -134,8 +137,16 @@ fun AppRoot(
     val mReduceMotion = LocalReduceMotion.current
     val mIsMD3 = mSettings.designStyle == DesignStyle.MATERIAL_YOU
     val mUseFloatingGlass = !mIsMD3 && mSettings.isFloatingNav
+    // Android 13+ 且未开启减弱动效时使用 AGSL 液态玻璃（真实折射），否则回退毛玻璃胶囊
+    val mIsLiquidGlass = mUseFloatingGlass && !mReduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val mLiquidBackdrop = rememberLayerBackdrop()
 
     val mContent: @Composable (PaddingValues) -> Unit = { mPadding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (mIsLiquidGlass) Modifier.layerBackdrop(mLiquidBackdrop) else Modifier)
+        ) {
         NavHost(
             navController = mNavController,
             startDestination = Routes.HOME,
@@ -206,6 +217,7 @@ fun AppRoot(
                 }
             }
         }
+        }
     }
 
     if (mIsMD3) {
@@ -251,12 +263,22 @@ fun AppRoot(
                         label = "navBarStyle"
                     ) { mIsFloating ->
                         if (mIsFloating) {
-                            GlassBottomBar(
-                                mSelectedIndex = mSelectedTab,
-                                mOnSelect = { mIndex ->
-                                    mNavController.selectTab(mTabs[mIndex])
-                                }
-                            )
+                            if (mIsLiquidGlass) {
+                                LiquidGlassBottomBar(
+                                    mBackdrop = mLiquidBackdrop,
+                                    mSelectedIndex = mSelectedTab,
+                                    mOnSelect = { mIndex ->
+                                        mNavController.selectTab(mTabs[mIndex])
+                                    }
+                                )
+                            } else {
+                                GlassBottomBar(
+                                    mSelectedIndex = mSelectedTab,
+                                    mOnSelect = { mIndex ->
+                                        mNavController.selectTab(mTabs[mIndex])
+                                    }
+                                )
+                            }
                         } else {
                             top.yukonga.miuix.kmp.basic.NavigationBar(
                                 color = MiuixTheme.colorScheme.surfaceContainer,

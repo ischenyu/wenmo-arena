@@ -16,11 +16,14 @@ datastore = "1.3.0"
 coil = "3.7.0"
 webrtc = "1.3.8"
 miuix = "0.9.4"
+backdrop = "2.0.1"
 
 [libraries]
 # Miuix（小米 HyperOS 风格 Compose 组件库）
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
+# 液态玻璃（AGSL 折射 + 色散 + 模糊，Kyant0 Backdrop）
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 # Compose BOM
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

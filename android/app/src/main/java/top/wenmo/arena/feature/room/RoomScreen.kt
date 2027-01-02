@@ -542,7 +542,9 @@ private fun RoomLobby(
             mPlayers = mRoom.players,
             mOnStart = onStartVoice,
             mOnToggleMute = { mViewModel.toggleVoiceMute() },
-            mOnLeave = { mViewModel.stopVoice() }
+            mOnLeave = { mViewModel.stopVoice() },
+            mOnSwitchRelay = { mViewModel.switchVoiceToRelay() },
+            mOnSwitchP2P = { mViewModel.switchVoiceToP2P() }
         )
         // 操作
         Row(horizontalArrangement = Arrangement.spacedBy(WenmoDimens.md.dp)) {
@@ -633,7 +635,9 @@ private fun RoomPlay(
             mPlayers = mRoom?.players ?: emptyList(),
             mOnStart = onStartVoice,
             mOnToggleMute = { mViewModel.toggleVoiceMute() },
-            mOnLeave = { mViewModel.stopVoice() }
+            mOnLeave = { mViewModel.stopVoice() },
+            mOnSwitchRelay = { mViewModel.switchVoiceToRelay() },
+            mOnSwitchP2P = { mViewModel.switchVoiceToP2P() }
         )
         RoomQuestionCard(mQuestion)
 

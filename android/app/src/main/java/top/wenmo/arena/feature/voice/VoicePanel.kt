@@ -24,10 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.wenmo.arena.network.PlayerInRoom
+import top.wenmo.arena.network.voice.VOICE_MODE_RELAY
+import top.wenmo.arena.network.voice.VOICE_MODE_P2P
 import top.wenmo.arena.network.voice.VoiceState
 import top.wenmo.arena.ui.common.PlayerAvatar
 import top.wenmo.arena.ui.common.WenmoBadge
 import top.wenmo.arena.ui.common.WenmoButton
+import top.wenmo.arena.ui.common.WTextButton
 import top.wenmo.arena.ui.theme.LocalWenmoColors
 import top.wenmo.arena.ui.theme.WenmoDimens
 import top.wenmo.arena.ui.common.WCard as Card
@@ -37,8 +40,8 @@ import top.wenmo.arena.ui.common.WText as Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 房间语音面板：开启/关闭、静音、成员说话音量指示。
- * 当前实现走服务端 WebSocket PCM 中转（与 Web 端互通）。
+ * 房间语音面板：开启/关闭、静音、P2P 直连状态、切换中转/重试 P2P、成员说话音量指示。
+ * 默认 WebRTC P2P 直连，失败或超时自动降级服务端 WebSocket PCM 中转（与 Web 端互通）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -48,9 +51,19 @@ fun VoicePanel(
     mPlayers: List<PlayerInRoom>,
     mOnStart: () -> Unit,
     mOnToggleMute: () -> Unit,
-    mOnLeave: () -> Unit
+    mOnLeave: () -> Unit,
+    mOnSwitchRelay: () -> Unit = {},
+    mOnSwitchP2P: () -> Unit = {}
 ) {
     val mWenmo = LocalWenmoColors.current
+    val mOthers = mState.participants.filter { it.userId.toInt() != mMyUserId }
+    val mConnectedCount = mOthers.count { mState.peerStatuses[it.userId] == "connected" }
+    val mModeLabel = when {
+        mState.mode == VOICE_MODE_RELAY -> "服务器中转"
+        mOthers.isEmpty() -> "P2P 直连 · 等待伙伴"
+        mConnectedCount == mOthers.size -> "P2P 直连 $mConnectedCount/${mOthers.size}"
+        else -> "正在建立 P2P $mConnectedCount/${mOthers.size}"
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = WenmoDimens.cardRadius.dp,
@@ -84,20 +97,20 @@ fun VoicePanel(
                     )
                     Text(
                         text = when {
-                            !mState.enabled -> "边答题边聊天 · 服务器中转"
-                            mState.listenOnly -> "只听模式 · 服务器中转"
-                            mState.muted -> "已静音 · 服务器中转"
-                            else -> "已开启 · 服务器中转"
+                            !mState.enabled -> "优先 P2P 直连 · 失败自动中转"
+                            mState.listenOnly -> "只听模式 · $mModeLabel"
+                            mState.muted -> "已静音 · $mModeLabel"
+                            else -> "已开启 · $mModeLabel"
                         },
                         fontSize = 11.sp,
                         color = mWenmo.onSurfaceVariant
                     )
                 }
                 if (mState.enabled) {
-                    if (mState.listenOnly) {
-                        WenmoBadge(mText = "只听", mColor = mWenmo.warning)
-                    } else {
-                        WenmoBadge(mText = "中转", mColor = mWenmo.success)
+                    when {
+                        mState.listenOnly -> WenmoBadge(mText = "只听", mColor = mWenmo.warning)
+                        mState.mode == VOICE_MODE_RELAY -> WenmoBadge(mText = "中转", mColor = mWenmo.success)
+                        else -> WenmoBadge(mText = "P2P", mColor = mWenmo.info)
                     }
                 }
             }
@@ -163,11 +176,31 @@ fun VoicePanel(
                         }
                     }
                 }
-                mState.notice?.let {
+                mState.fallbackNotice?.let {
+                    Text(text = it, fontSize = 11.sp, color = mWenmo.warning)
+                }
+                mState.notice?.takeIf { it != mState.fallbackNotice }?.let {
                     Text(text = it, fontSize = 11.sp, color = mWenmo.warning)
                 }
                 mState.error?.let {
                     Text(text = it, fontSize = 11.sp, color = mWenmo.danger)
+                }
+                if (mState.micAvailable) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "连接方式：$mModeLabel",
+                            fontSize = 11.sp,
+                            color = mWenmo.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        WTextButton(
+                            text = if (mState.mode == VOICE_MODE_RELAY) "重试 P2P" else "切到中转",
+                            onClick = if (mState.mode == VOICE_MODE_RELAY) mOnSwitchP2P else mOnSwitchRelay
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     VoiceAction(

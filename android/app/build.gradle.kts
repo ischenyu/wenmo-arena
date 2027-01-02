@@ -13,8 +13,8 @@ android {
         applicationId = "top.wenmo.arena"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.7.0"
+        versionCode = 10
+        versionName = "0.8.0"
         ndk {
             // 只保留 arm64-v8a：剔除 x86_64/AMD64、x86 与 armeabi-v7a/arm32 原生库（WebRTC 库带入），大幅减小包体
             abiFilters += listOf("arm64-v8a")
@@ -68,6 +68,8 @@ dependencies {
     // Miuix 组件库
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
+    // 液态玻璃底栏
+    implementation(libs.backdrop)
     // Compose
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -7,6 +7,7 @@ import top.wenmo.arena.network.dto.LeaderboardDto
 import top.wenmo.arena.network.dto.LoginReq
 import top.wenmo.arena.network.dto.MeDto
 import top.wenmo.arena.network.dto.MetaDto
+import top.wenmo.arena.network.dto.VoiceIceDto
 import top.wenmo.arena.network.dto.OAuthExchangeReq
 import top.wenmo.arena.network.dto.ProfileUpdateReq
 import top.wenmo.arena.network.dto.PublicProfileDto
@@ -103,6 +104,10 @@ interface WenmoApi {
 
     @POST("api/auth/ws-ticket")
     suspend fun createWsTicket(): TicketDto
+
+    /** 语音 ICE 配置（STUN / 可选 TURN） */
+    @GET("api/auth/voice-ice")
+    suspend fun voiceIce(): VoiceIceDto
 }
 
 /** /api/auth/ws-ticket 一次性 90s WebSocket 票据 */

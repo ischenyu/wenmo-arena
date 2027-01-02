@@ -94,15 +94,12 @@
                 android:textStyle="bold"
                 android:text="开始练习" />
 
-            <Space
-                android:layout_width="10dp"
-                android:layout_height="match_parent" />
-
             <TextView
                 android:id="@+id/widget_btn_room"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:layout_marginStart="10dp"
                 android:background="@drawable/widget_btn_tonal"
                 android:gravity="center"
                 android:textColor="@color/widget_primary"

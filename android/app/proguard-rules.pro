@@ -15,3 +15,9 @@
 -dontwarn coil3.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# 液态玻璃（Kyant0 Backdrop：AGSL 着色器与图形层）
+-keep class com.kyant.backdrop.** { *; }
+-keep class com.kyant.shapes.** { *; }
+-dontwarn com.kyant.backdrop.**
+-dontwarn com.kyant.shapes.**

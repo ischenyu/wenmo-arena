@@ -157,8 +157,8 @@ fun SettingsScreen(
         SectionHeader("导航")
         WenmoGroup {
             SwitchPreference(
-                title = "毛玻璃悬浮底栏",
-                summary = "MIUI 风格下悬浮在内容之上；Material You 固定使用 MD3 药丸导航栏",
+                title = "液态玻璃悬浮底栏",
+                summary = "AGSL 真实折射 + 色散高光 + 背景模糊（Android 13+），旧系统回退毛玻璃；Material You 固定使用 MD3 导航栏",
                 startAction = { RowBadge(Icons.Filled.Navigation, mWenmo.success) },
                 checked = mSettings.isFloatingNav,
                 onCheckedChange = { mViewModel.setFloatingNav(it) }

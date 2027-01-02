@@ -425,5 +425,9 @@ class RoomViewModel(
 
     fun toggleVoiceMute() = voice.toggleMute()
 
+    fun switchVoiceToRelay() = voice.switchToRelay()
+
+    fun switchVoiceToP2P() = voice.switchToP2P()
+
     fun clearVoiceNotice() = voice.clearNotice()
 }
