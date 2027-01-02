@@ -1,6 +1,7 @@
 package top.wenmo.arena.network
 
 import top.wenmo.arena.network.dto.AnnouncementListDto
+import top.wenmo.arena.network.dto.ClientErrorLogReq
 import top.wenmo.arena.network.dto.AppConfigDto
 import top.wenmo.arena.network.dto.HistoryDto
 import top.wenmo.arena.network.dto.LeaderboardDto
@@ -108,6 +109,10 @@ interface WenmoApi {
     /** 语音 ICE 配置（STUN / 可选 TURN） */
     @GET("api/auth/voice-ice")
     suspend fun voiceIce(): VoiceIceDto
+
+    /** 上报客户端崩溃与错误日志（未登录也可上报） */
+    @POST("api/client-logs")
+    suspend fun reportClientError(@Body body: ClientErrorLogReq): Response<Unit>
 }
 
 /** /api/auth/ws-ticket 一次性 90s WebSocket 票据 */

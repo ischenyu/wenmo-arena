@@ -92,3 +92,32 @@ export interface RiskScanResult {
   marked: number
   items: RiskSuspect[]
 }
+
+export interface ClientErrorLog {
+  id: number
+  userId?: number
+  username?: string
+  nickname?: string
+  deviceId: string
+  platform: string
+  appVersion: string
+  osVersion: string
+  deviceModel: string
+  level: 'fatal' | 'error' | 'warn' | 'info' | string
+  kind: string
+  message: string
+  stackTrace?: string
+  context?: Record<string, unknown>
+  ip?: string
+  ipLocation?: string
+  occurredAt: string
+  createdAt: string
+}
+
+export interface ClientErrorLogPage {
+  items: ClientErrorLog[]
+  total: number
+  last24h: number
+  page: number
+  pageSize: number
+}

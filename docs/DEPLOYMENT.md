@@ -64,6 +64,8 @@
 | `VOICE_FRAME_MAX_BYTES` | 4096 | 中转帧上限 |
 | `HOST_PORT` | 8088 | Docker Compose 映射端口 |
 
+> 客户端错误日志表 `client_error_logs` 由迁移 `0018_client_error_logs.sql` 自动创建，无需额外配置。日志可通过管理后台 `/admin/logs` 查看与删除；如需限制保留时长，可定期执行 `DELETE FROM client_error_logs WHERE created_at < now() - interval '90 days'`。
+
 ## 3. 本地开发
 
 ```bash

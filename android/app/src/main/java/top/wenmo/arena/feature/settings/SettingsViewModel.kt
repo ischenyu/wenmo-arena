@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.StateFlow
 import top.wenmo.arena.di.ServiceLocator
 import top.wenmo.arena.di.SettingsRepository
+import top.wenmo.arena.report.ErrorReporter
 import top.wenmo.arena.ui.theme.BackAnimStyle
 import top.wenmo.arena.ui.theme.DesignStyle
 import top.wenmo.arena.ui.theme.ThemeMode
@@ -40,6 +41,11 @@ class SettingsViewModel(
     fun setDynamicColor(mValue: Boolean) = mRepo.setDynamicColor(mValue)
 
     fun setHapticFeedback(mValue: Boolean) = mRepo.setHapticFeedback(mValue)
+
+    fun setErrorReport(mValue: Boolean) {
+        mRepo.setErrorReport(mValue)
+        if (!mValue) ErrorReporter.clearPending()
+    }
 
     fun reset() = mRepo.reset()
 }

@@ -8,14 +8,21 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.LayoutDirection
@@ -46,6 +53,9 @@ import top.wenmo.arena.ui.theme.BackAnimStyle
 import top.wenmo.arena.ui.theme.LocalReduceMotion
 import top.wenmo.arena.ui.theme.WenmoMotion
 import androidx.compose.foundation.layout.PaddingValues
+import top.wenmo.arena.report.ErrorReporter
+import top.wenmo.arena.ui.common.WOverlayDialog
+import top.wenmo.arena.ui.common.WTextButton
 import top.wenmo.arena.ui.common.WenmoHapticType
 import top.wenmo.arena.ui.common.hapticClick
 import top.wenmo.arena.ui.theme.DesignStyle
@@ -140,6 +150,8 @@ fun AppRoot(
     // Android 13+ 且未开启减弱动效时使用 AGSL 液态玻璃（真实折射），否则回退毛玻璃胶囊
     val mIsLiquidGlass = mUseFloatingGlass && !mReduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val mLiquidBackdrop = rememberLayerBackdrop()
+    val mSettingsRepo = ServiceLocator.settings
+    var mShowErrorNotice by remember { mutableStateOf(!mSettingsRepo.isErrorReportNoticeShown()) }
 
     val mContent: @Composable (PaddingValues) -> Unit = { mPadding ->
         Box(
@@ -299,6 +311,42 @@ fun AppRoot(
                 }
             },
             content = mContent
+        )
+    }
+
+    if (mShowErrorNotice) {
+        WOverlayDialog(
+            show = true,
+            title = "错误日志上报",
+            summary = "为定位闪退和兼容性问题，应用会在发生错误时上传设备型号、系统版本、应用版本与错误堆栈。该功能默认开启，可在「设置 → 错误日志上报」随时关闭，不会上传聊天内容、账号密码或支付信息。",
+            onDismissRequest = {
+                mSettingsRepo.markErrorReportNoticeShown()
+                mShowErrorNotice = false
+            },
+            content = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    WTextButton(
+                        text = "关闭上报",
+                        onClick = {
+                            mSettingsRepo.setErrorReport(false)
+                            ErrorReporter.clearPending()
+                            mSettingsRepo.markErrorReportNoticeShown()
+                            mShowErrorNotice = false
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    WTextButton(
+                        text = "保持开启",
+                        onClick = {
+                            mSettingsRepo.markErrorReportNoticeShown()
+                            mShowErrorNotice = false
+                        }
+                    )
+                }
+            }
         )
     }
 }

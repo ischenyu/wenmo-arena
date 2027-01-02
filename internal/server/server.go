@@ -23,6 +23,7 @@ import (
 	"wenmo-arena/internal/modules/account"
 	"wenmo-arena/internal/modules/admin"
 	"wenmo-arena/internal/modules/catalog"
+	"wenmo-arena/internal/modules/clientlog"
 	"wenmo-arena/internal/modules/duel"
 	"wenmo-arena/internal/modules/practice"
 	"wenmo-arena/internal/modules/system"
@@ -98,6 +99,7 @@ func (s *Server) buildRouter(deps *httpx.Deps, hub WSHandler) *gin.Engine {
 	account.New(deps).Register(api)
 	practice.New(deps).Register(api)
 	duel.New(deps).Register(api)
+	clientlog.New(deps).Register(api)
 	admin.New(deps).Register(api)
 
 	s.mountWeb(r)

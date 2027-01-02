@@ -2,13 +2,19 @@
 
 Kotlin + Jetpack Compose + [Miuix](https://compose-miuix-ui.github.io/miuix/zh_CN) 原生 Android 客户端，对接 [wenmo-arena](https://github.com/ischenyu/wenmo-arena) 服务端（默认部署地址 https://game.alistnas.top）。
 
-## 当前状态：v0.8.0（修复桌面小组件加载 + 液态玻璃底栏 + WebRTC P2P 语音直连，含 86 个单元测试）
+## 当前状态：v0.9.0（错误日志上报 + 隐私开关 + 首次提醒，含 90 个单元测试）
 
 - 构建链：AGP 9.5.3 + Gradle 9.6.0 + Kotlin 2.4.21 + compileSdk 37.1（Miuix 0.9.4 依赖链要求）
 - 依赖注入：**ServiceLocator 轻量 DI**（Hilt 与 AGP 9 内置 Kotlin 存在兼容问题，已弃用；引入复杂模块时可再评估）
-- 单元测试：86 个用例全部通过（`./gradlew testDevDebugUnitTest`）
+- 单元测试：90 个用例全部通过（`./gradlew testDevDebugUnitTest`）
 - 已产出签名 release APK（V2 签名，密钥库见下文）
 - UI 设计令牌与组件库见 `/workspace/语文大比拼-UI设计方案.md`
+
+### v0.9.0 新增与优化
+
+- **错误日志上报**：新增 `ErrorReporter` 与 `ErrorReportFormatter`。通过 `Thread.UncaughtExceptionHandler` 捕获未处理异常，记录应用版本、Android 版本/API 级别、设备厂商与型号、匿名设备标识、语言地区、线程名、错误消息与完整堆栈；上报前自动脱敏 Bearer Token、JWT 与常见 `password/token/secret` 字段值。崩溃时先把 JSON 写入应用私有目录队列（最多保留 20 份），再启动守护线程在 2.2 秒内直传 `POST /api/client-logs`（携带当前登录 Token，若可读取）；未上传成功的日志在下次启动时通过 Retrofit 补传，成功或明确 4xx（408/429 除外）后删除本地文件。
+- **用户提醒与开关**：首次启动弹出「错误日志上报」说明弹窗，说明收集范围与关闭入口，可选择「保持开启」或「关闭上报」；设置页新增「隐私与反馈 → 错误日志上报」开关，默认开启，关闭时清空本地待上传队列；「恢复默认外观」不会重置该开关。设置项说明明确不收集聊天内容、账号密码或支付信息。
+- **接口**：`WenmoApi.reportClientError` 对应服务端 `POST /api/client-logs`；`UiSettings.isErrorReport` 默认 `true`，持久化键 `error_report`。
 
 ### v0.8.0 新增与优化
 
@@ -96,9 +102,10 @@ Kotlin + Jetpack Compose + [Miuix](https://compose-miuix-ui.github.io/miuix/zh_C
 | OAuth 登录（Casdoor / 天空岛通行证） | ✅ |
 | 分享房间 + 邀请链接深链自动进房 | ✅ |
 | 系统通知（对局开始/新题/结算/聊天） | ✅ |
-| 语音（WebRTC P2P） | ⏳ 未实现 |
+| 语音（WebRTC P2P） | ✅ |
 | 语音（服务器 PCM 中转） | ✅ |
-| 管理端精简后台 / 版本更新提醒 | ⏳ M5 |
+| 管理端精简后台 / 版本更新提醒 | ✅ |
+| 客户端错误日志上报与开关 | ✅ |
 
 ## 构建
 

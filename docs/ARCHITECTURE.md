@@ -38,9 +38,11 @@ web/src/features ──> components + composables ──> api/* + stores + lib/s
 | `internal/modules/catalog` | 学科、分级、作品、公开题目 |
 | `internal/modules/practice` | 单人练习会话与判分 |
 | `internal/modules/duel` | 面对面 PK 的创建、作答、状态与结算 |
-| `internal/modules/admin` | 后台作品/题目/用户/公告/安全事件 |
+| `internal/modules/clientlog` | 客户端错误日志上报接收与校验 |
+| `internal/modules/admin` | 后台作品/题目/用户/公告/安全事件/客户端错误日志 |
 | `internal/modules/system` | 健康检查、公开配置、排行榜、公告 |
 | `internal/modules/realtime` | Hub、Client、Room、游戏状态机、语音信令与中转 |
+| `internal/modules/duel` / `practice` | 面对面 PK 与单人练习 HTTP 流程 |
 | `internal/modes` | 练习/对战共享的抽题条件、题目视图与判分规则 |
 | `internal/gameplay` | 练习/面对面业务服务、极限模式、REST 与 WS 共用逻辑 |
 | `internal/metrics` | Prometheus 注册、HTTP/WS 指标、行为统计导出 |
@@ -313,3 +315,14 @@ HTTP 客户端拆为 `src/api/client.ts` 与 `auth|catalog|practice|duel|admin` 
   - 房间：以总截止时间约束题池，时间到期后结算，不再受固定轮数限制。
 - 超时后由服务端统一结算；WS 响应和页面只负责展示。
 - 前端练习/面对面优先用 `socket.request()`，实时连接不可用时才回退原有 REST。
+
+## 13. 客户端错误日志
+
+Android 客户端通过 `Thread.UncaughtExceptionHandler` 捕获未处理异常，生成脱敏后的错误报告（设备型号、系统版本、应用版本、错误堆栈与少量上下文），先写入应用私有目录的待上传队列，再尝试直传 `POST /api/client-logs`；若进程退出前未上传成功，下次启动时由 `ErrorReporter.flushAsync()` 通过 Retrofit 补传。
+
+- 上报默认开启，首次启动会向用户说明，可在「设置 → 隐私与反馈 → 错误日志上报」关闭；关闭时清空本地队列。
+- 上报内容会过滤 Bearer Token、JWT 与常见的 `password/token/secret` 字段值。
+- 服务端不需要登录即可接收，携带 Token 时自动关联 `users.id`；单条 64 KB 上限、30 次 / 分钟 / IP 限流。
+- 数据落库 `client_error_logs`，管理后台 `/admin/logs` 支持筛选、查看堆栈详情与删除。
+
+详细说明见 [CLIENT_ERRORS.md](CLIENT_ERRORS.md)。

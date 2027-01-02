@@ -41,6 +41,9 @@ export const api = {
   analyticsPlayer: adminApi.analyticsPlayer,
   riskSuspects: adminApi.riskSuspects,
   riskScan: adminApi.riskScan,
+  adminClientLogs: adminApi.clientLogs,
+  adminClientLog: adminApi.clientLog,
+  adminDeleteClientLog: adminApi.deleteClientLog,
 }
 
 export { APIError, getAPIToken, setAPIToken } from './client'

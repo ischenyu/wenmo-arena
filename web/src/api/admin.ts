@@ -10,6 +10,8 @@ import type {
   RiskScanResult,
   RiskSuspect,
   SecurityEvent,
+  ClientErrorLog,
+  ClientErrorLogPage,
   User,
   Work,
 } from '@/types'
@@ -70,4 +72,16 @@ export const adminApi = {
     request<PlayerActivityDetail>(`/admin/analytics/players/${id}${query({ limit })}`),
   riskSuspects: () => request<{ items: RiskSuspect[]; total: number }>('/admin/risk/suspects'),
   riskScan: () => request<RiskScanResult>('/admin/risk/scan', { method: 'POST' }),
+  clientLogs: (params: {
+    page?: number
+    pageSize?: number
+    search?: string
+    level?: string
+    platform?: string
+    days?: number
+  }) => request<ClientErrorLogPage>(`/admin/client-logs${query(params)}`),
+  clientLog: (id: number) =>
+    request<{ log: ClientErrorLog }>(`/admin/client-logs/${id}`),
+  deleteClientLog: (id: number) =>
+    request<{ ok: boolean }>(`/admin/client-logs/${id}`, { method: 'DELETE' }),
 }

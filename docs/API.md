@@ -105,6 +105,40 @@ Content-Type: application/json
 { "items": [{ "id": 1, "title": "欢迎", "content": "…", "active": true, "pinned": true }] }
 ```
 
+### POST `/api/client-logs`
+
+客户端崩溃/错误日志上报。无需登录即可上报；携带 `Authorization` 时会关联当前账号（`userId`）。未登录上报仍会保存设备标识与错误堆栈。
+
+- 请求体上限 64 KB，单 IP 限流 **30 次 / 分钟**
+- `message` 与 `stackTrace` 至少填写一项
+- `level` 可选 `fatal` / `error` / `warn` / `info`，默认 `error`
+- `stackTrace` 最长 20000 字符，`message` 最长 1000 字符，`context` 最大 8 KB（超出时服务端只保存截断标记）
+- `occurredAt` 为 RFC 3339 时间；未提供或晚于服务端当前时间时按服务端时间记录
+
+```json
+{
+  "deviceId": "6f1e7c2a-8c5e-4a61-9f8f-2d7f7c1a9b3e",
+  "platform": "android",
+  "appVersion": "0.9.0",
+  "osVersion": "Android 15 (API 35)",
+  "deviceModel": "Xiaomi 23127PN0CC",
+  "level": "fatal",
+  "kind": "exception",
+  "message": "java.lang.IllegalStateException: boom",
+  "stackTrace": "java.lang.IllegalStateException: boom\n\tat top.wenmo.arena...",
+  "context": { "locale": "zh-CN", "sdkInt": "35", "debug": "false", "thread": "main" },
+  "occurredAt": "2027-01-02T12:00:00.000Z"
+}
+```
+
+响应 `201`：
+
+```json
+{ "id": 42 }
+```
+
+校验失败返回 `400`，超出频率限制返回 `429`。管理端查看方式见下文「客户端错误日志」。
+
 ### 静态资源缓存
 
 `/assets/*` 为带内容哈希的构建产物，返回 `Cache-Control: public, max-age=31536000, immutable`；`/audio/*` 缓存 1 天；`/uploads/*` 缓存 30 天。`index.html` 与 SPA fallback 始终 `no-cache`，确保部署后能发现新的 `buildId` 并自动刷新。
@@ -643,6 +677,48 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 
 可选值：`role` 为 `player` / `admin`；`status` 为 `active` / `disabled`。不能修改自己的角色或状态，避免误锁定。
 
+### 客户端错误日志
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/client-logs?page=&pageSize=&search=&level=&platform=&days=` | 分页查询日志（列表不含堆栈）；`days` 取 1–365，省略为全部 |
+| GET | `/api/admin/client-logs/:id` | 单条详情，包含完整 `stackTrace` 与 `context` |
+| DELETE | `/api/admin/client-logs/:id` | 删除单条日志 |
+
+列表响应：
+
+```json
+{
+  "items": [
+    {
+      "id": 42,
+      "userId": 513,
+      "username": "baba",
+      "nickname": "老叟戏顽童",
+      "deviceId": "6f1e7c2a-…",
+      "platform": "android",
+      "appVersion": "0.9.0",
+      "osVersion": "Android 15 (API 35)",
+      "deviceModel": "Xiaomi 23127PN0CC",
+      "level": "fatal",
+      "kind": "exception",
+      "message": "java.lang.IllegalStateException: boom",
+      "context": { "locale": "zh-CN" },
+      "ip": "203.0.113.10",
+      "ipLocation": "广东",
+      "occurredAt": "2027-01-02T12:00:00.000Z",
+      "createdAt": "2027-01-02T12:00:01.234Z"
+    }
+  ],
+  "total": 12,
+  "last24h": 3,
+  "page": 1,
+  "pageSize": 20
+}
+```
+
+详情响应为 `{ "log": { ... } }`，额外包含 `stackTrace`。`search` 会匹配 `message`、`stackTrace`、`deviceModel`、`appVersion`、`deviceId` 与用户昵称。
+
 ## 6. 状态码
 
 | 状态码 | 含义 |
@@ -666,6 +742,7 @@ limit 1–100。只统计至少完成 5 局有效对局且状态正常的正式�
 - 聊天：4 条 / 2 秒 / 连接
 - 语音帧：70 帧 / 秒 / 连接，超限丢弃
 - 对局参与资格：至少完成 50% 题目（`GAME_MIN_ANSWERED_PERCENT` 可配）才计入 `games_played`、胜场与排行榜
+- 客户端错误日志：30 次 / 分钟 / IP
 
 多实例部署时应把进程内限流替换为 Redis 实现。压测时可通过 `LOADTEST_EXEMPT_IPS` / `LOADTEST_EXEMPT_ACCOUNTS` 临时豁免，详见 `LOADTEST.md`。
 

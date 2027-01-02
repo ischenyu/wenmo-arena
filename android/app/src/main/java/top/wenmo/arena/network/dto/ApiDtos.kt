@@ -247,3 +247,19 @@ data class VoiceIceDto(
 /** 错误响应统一为 {"error": "..."} */
 @Serializable
 data class ErrorDto(val error: String? = null)
+
+/** POST /api/client-logs 客户端错误日志上报体 */
+@Serializable
+data class ClientErrorLogReq(
+    val deviceId: String = "",
+    val platform: String = "android",
+    val appVersion: String = "",
+    val osVersion: String = "",
+    val deviceModel: String = "",
+    val level: String = "error",
+    val kind: String = "exception",
+    val message: String = "",
+    val stackTrace: String = "",
+    val context: Map<String, String> = emptyMap(),
+    val occurredAt: String = ""
+)

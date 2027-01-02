@@ -42,5 +42,6 @@
   "engines": {
     "node": "^22.18.0 || >=24.12.0"
   },
-  "description": "语文大比拼 · 和朋友一起在线答题"
+  "description": "语文大比拼 · 和朋友一起在线答题",
+  "license": "SEE LICENSE IN LICENSE"
 }

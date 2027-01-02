@@ -257,7 +257,33 @@ works 1 ───────< questions
 
 索引：`idx_casdoor_sync_due(last_attempt_at, updated_at)`。
 
-### 4.14 新增索引
+### 4.14 client_error_logs
+
+客户端（Android 等）上报的崩溃与错误日志，服务端只追加写入，管理后台可查询与删除。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGSERIAL PK | |
+| user_id | BIGINT FK users ON DELETE SET NULL | 上报时登录的用户；未登录为 NULL |
+| device_id | TEXT | 客户端生成的匿名设备标识 |
+| platform | TEXT | 平台，默认 `android` |
+| app_version | TEXT | 客户端版本号 |
+| os_version | TEXT | 系统版本，如 `Android 15 (API 35)` |
+| device_model | TEXT | 设备厂商与型号 |
+| level | TEXT | fatal / error / warn / info |
+| kind | TEXT | 错误类型，默认 `exception` |
+| message | TEXT | 错误摘要，最长 1000 字符 |
+| stack_trace | TEXT | 错误堆栈，最长 20000 字符 |
+| context | JSONB | 语言、SDK、线程等上下文，默认 `{}` |
+| ip / ip_location | TEXT | 上报来源 IP 与属地（仅管理端可见） |
+| occurred_at | TIMESTAMPTZ | 客户端错误发生时间 |
+| created_at | TIMESTAMPTZ | 服务端接收时间 |
+
+索引：`idx_client_error_logs_created(created_at DESC)`、`idx_client_error_logs_occurred(occurred_at DESC)`、`idx_client_error_logs_user(user_id)`、`idx_client_error_logs_level(level)`、`idx_client_error_logs_platform(platform)`。
+
+迁移文件：`migrations/0018_client_error_logs.sql`。上报接口、隐私说明与后台使用见 [客户端错误日志](CLIENT_ERRORS.md)。
+
+### 4.15 新增索引
 
 ```sql
 idx_w_book(book)

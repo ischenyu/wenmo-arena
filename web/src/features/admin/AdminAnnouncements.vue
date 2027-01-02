@@ -14,7 +14,10 @@ const { announcements, securityEvents, loading, saving, editing, form, reset, ed
           <h1>公告与安全</h1>
           <p>发布大厅公告，查看自动封禁与异常事件。</p>
         </div>
-        <RouterLink to="/admin" class="btn btn-sm btn-ghost">← 返回后台</RouterLink>
+        <div class="ann-head-actions">
+          <RouterLink to="/admin/logs" class="btn btn-sm btn-ghost">错误日志</RouterLink>
+          <RouterLink to="/admin" class="btn btn-sm btn-ghost">← 返回后台</RouterLink>
+        </div>
       </header>
 
       <section class="ann-editor panel">

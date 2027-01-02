@@ -54,9 +54,23 @@ class SettingsRepository(mContext: Context) {
 
     fun setHapticFeedback(mValue: Boolean) = update { it.copy(isHapticFeedback = mValue) }
 
+    fun setErrorReport(mValue: Boolean) = update { it.copy(isErrorReport = mValue) }
+
+    fun isErrorReportNoticeShown(): Boolean = mPrefs.getBoolean(KEY_ERROR_REPORT_NOTICE, false)
+
+    fun markErrorReportNoticeShown() {
+        mPrefs.edit().putBoolean(KEY_ERROR_REPORT_NOTICE, true).apply()
+    }
+
     fun reset() {
-        mPrefs.edit().clear().apply()
-        mState.value = UiSettings()
+        val mErrorReport = mState.value.isErrorReport
+        val mNoticeShown = isErrorReportNoticeShown()
+        mPrefs.edit()
+            .clear()
+            .putBoolean(KEY_ERROR_REPORT, mErrorReport)
+            .putBoolean(KEY_ERROR_REPORT_NOTICE, mNoticeShown)
+            .apply()
+        mState.value = UiSettings(isErrorReport = mErrorReport)
     }
 
     private fun update(mTransform: (UiSettings) -> UiSettings) {
@@ -80,7 +94,8 @@ class SettingsRepository(mContext: Context) {
         designStyle = runCatching { DesignStyle.valueOf(mPrefs.getString(KEY_DESIGN_STYLE, null) ?: "") }
             .getOrDefault(DesignStyle.MIUI),
         isDynamicColor = mPrefs.getBoolean(KEY_DYNAMIC_COLOR, true),
-        isHapticFeedback = mPrefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        isHapticFeedback = mPrefs.getBoolean(KEY_HAPTIC_FEEDBACK, true),
+        isErrorReport = mPrefs.getBoolean(KEY_ERROR_REPORT, true)
     )
 
     private fun save(mValue: UiSettings) {
@@ -97,6 +112,7 @@ class SettingsRepository(mContext: Context) {
             .putString(KEY_DESIGN_STYLE, mValue.designStyle.name)
             .putBoolean(KEY_DYNAMIC_COLOR, mValue.isDynamicColor)
             .putBoolean(KEY_HAPTIC_FEEDBACK, mValue.isHapticFeedback)
+            .putBoolean(KEY_ERROR_REPORT, mValue.isErrorReport)
             .apply()
     }
 
@@ -114,5 +130,7 @@ class SettingsRepository(mContext: Context) {
         const val KEY_DESIGN_STYLE = "design_style"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_HAPTIC_FEEDBACK = "haptic_feedback"
+        const val KEY_ERROR_REPORT = "error_report"
+        const val KEY_ERROR_REPORT_NOTICE = "error_report_notice_shown"
     }
 }

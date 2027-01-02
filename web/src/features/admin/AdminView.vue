@@ -88,6 +88,7 @@ const {
           <RouterLink to="/admin/announcements" class="btn btn-sm btn-ghost"
             >公告 / 安全</RouterLink
           >
+          <RouterLink to="/admin/logs" class="btn btn-sm btn-ghost">错误日志</RouterLink>
           <span class="admin-badge">管理员模式</span>
         </div>
       </header>

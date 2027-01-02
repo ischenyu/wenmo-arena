@@ -60,7 +60,9 @@ data class UiSettings(
     /** Material You 风格下是否使用系统壁纸动态取色（Android 12+） */
     val isDynamicColor: Boolean = true,
     /** 点击、开关、作答等触感振动反馈 */
-    val isHapticFeedback: Boolean = true
+    val isHapticFeedback: Boolean = true,
+    /** 崩溃时上报设备信息与错误堆栈，默认开启 */
+    val isErrorReport: Boolean = true
 ) {
     val palette: ThemePalette get() = ThemePalette.fromId(paletteId)
     val hue: Float get() = if (palette == ThemePalette.CUSTOM) customHue else palette.hue

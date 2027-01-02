@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import top.wenmo.arena.di.AccountSession
 import top.wenmo.arena.di.ServiceLocator
 import top.wenmo.arena.notify.RoomNotifier
+import top.wenmo.arena.report.ErrorReporter
 import java.util.concurrent.TimeUnit
 
 class WenmoApp : Application() {
@@ -15,6 +16,8 @@ class WenmoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
+        ErrorReporter.install(this)
+        ErrorReporter.flushAsync()
         RoomNotifier.init(this)
         AccountSession.ensureStarted()
         initImageLoader()

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
@@ -209,6 +210,18 @@ fun SettingsScreen(
                 onCheckedChange = { mViewModel.setHapticFeedback(it) }
             )
         }
+
+        SectionHeader("隐私与反馈")
+        WenmoGroup {
+            SwitchPreference(
+                title = "错误日志上报",
+                summary = "崩溃时上传设备型号、系统版本与错误堆栈，用于定位和修复问题；默认开启，可随时关闭",
+                startAction = { RowBadge(Icons.Filled.BugReport, mWenmo.warning) },
+                checked = mSettings.isErrorReport,
+                onCheckedChange = { mViewModel.setErrorReport(it) }
+            )
+        }
+        WenmoHint("仅上报错误堆栈与设备环境信息，不包含聊天内容、账号密码或支付信息")
 
         SectionHeader("关于")
         WenmoGroup {
