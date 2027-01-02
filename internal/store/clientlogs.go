@@ -50,19 +50,19 @@ func scanClientLog(row clientLogRow, withStack bool) (models.ClientErrorLog, err
 
 // CreateClientErrorLog 写入一条客户端错误日志，返回新记录 ID。
 func (s *Store) CreateClientErrorLog(ctx context.Context, log models.ClientErrorLog) (int64, error) {
-	rawContext := []byte("{}")
+	rawContext := "{}"
 	if log.Context != nil {
 		encoded, err := json.Marshal(log.Context)
 		if err != nil {
 			return 0, fmt.Errorf("编码错误上下文: %w", err)
 		}
-		rawContext = encoded
+		rawContext = string(encoded)
 	}
 	var id int64
 	err := s.queryRow(ctx, `INSERT INTO client_error_logs
 		(user_id, device_id, platform, app_version, os_version, device_model,
 		 level, kind, message, stack_trace, context, ip, ip_location, occurred_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)
 		RETURNING id`,
 		log.UserID, log.DeviceID, log.Platform, log.AppVersion, log.OSVersion, log.DeviceModel,
 		log.Level, log.Kind, log.Message, log.StackTrace, rawContext, log.IP, log.IPLocation, log.OccurredAt,
